@@ -1,4 +1,4 @@
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 1
 
 
    1              		.cpu cortex-m4
@@ -58,7 +58,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
   27:lib/flashdb/fdb_utils.c ****     0x136c9856, 0x646ba8c0, 0xfd62f97a, 0x8a65c9ec, 0x14015c4f, 0x63066cd9,
   28:lib/flashdb/fdb_utils.c ****     0xfa0f3d63, 0x8d080df5, 0x3b6e20c8, 0x4c69105e, 0xd56041e4, 0xa2677172,
   29:lib/flashdb/fdb_utils.c ****     0x3c03e4d1, 0x4b04d447, 0xd20d85fd, 0xa50ab56b, 0x35b5a8fa, 0x42b2986c,
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 2
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 2
 
 
   30:lib/flashdb/fdb_utils.c ****     0xdbbbc9d6, 0xacbcf940, 0x32d86ce3, 0x45df5c75, 0xdcd60dcf, 0xabd13d59,
@@ -118,7 +118,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
   79:lib/flashdb/fdb_utils.c ****     const uint8_t *p;
   35              		.loc 1 79 5 view .LVU1
   80:lib/flashdb/fdb_utils.c **** 
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 3
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 3
 
 
   81:lib/flashdb/fdb_utils.c ****     p = (const uint8_t *)buf;
@@ -178,7 +178,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
   77              	.L5:
   78              		.align	2
   79              	.L4:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 4
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 4
 
 
   80 0024 00000000 		.word	crc32_table
@@ -238,7 +238,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  117              		.loc 1 108 5 view .LVU26
  118 000a D208     		lsrs	r2, r2, #3
  119 000c FF21     		movs	r1, #255
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 5
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 5
 
 
  120 000e FFF7FEFF 		bl	memset
@@ -298,7 +298,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  125:lib/flashdb/fdb_utils.c **** 
  126:lib/flashdb/fdb_utils.c **** size_t _fdb_get_status(uint8_t status_table[], size_t status_num)
  127:lib/flashdb/fdb_utils.c **** {
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 6
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 6
 
 
  157              		.loc 1 127 1 is_stmt 1 view -0
@@ -358,7 +358,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  137:lib/flashdb/fdb_utils.c ****             break;
  190              		.loc 1 137 54 is_stmt 0 view .LVU51
  191 0014 22F06043 		bic	r3, r2, #-536870912
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 7
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 7
 
 
  137:lib/flashdb/fdb_utils.c ****             break;
@@ -418,7 +418,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  171:lib/flashdb/fdb_utils.c **** }
  172:lib/flashdb/fdb_utils.c **** 
  173:lib/flashdb/fdb_utils.c **** size_t _fdb_read_status(fdb_db_t db, uint32_t addr, uint8_t status_table[], size_t total_num)
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 8
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 8
 
 
  174:lib/flashdb/fdb_utils.c **** {
@@ -478,7 +478,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  223:lib/flashdb/fdb_utils.c ****     blob->buf = (void *)value_buf;
  222              		.loc 1 223 5 view .LVU58
  223              		.loc 1 223 15 is_stmt 0 view .LVU59
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 9
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 9
 
 
  224 0000 0160     		str	r1, [r0]
@@ -538,7 +538,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  245              		.cfi_startproc
  246              		@ args = 0, pretend = 0, frame = 0
  247              		@ frame_needed = 0, uses_anonymous_args = 0
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 10
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 10
 
 
  248              		.loc 1 258 1 is_stmt 0 view .LVU65
@@ -598,7 +598,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  265:lib/flashdb/fdb_utils.c **** #endif
  282              		.loc 1 265 16 view .LVU77
  283 0016 FCE7     		b	.L17
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 11
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 11
 
 
  284              	.LVL31:
@@ -658,7 +658,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  325 0002 5AB1     		cbz	r2, .L25
  326 0004 1C46     		mov	r4, r3
  327 0006 1546     		mov	r5, r2
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 12
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 12
 
 
  175:lib/flashdb/fdb_utils.c **** 
@@ -718,7 +718,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  368 0032 FEE7     		b	.L23
  369              	.L27:
  370              		.align	2
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 13
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 13
 
 
  371              	.L26:
@@ -778,7 +778,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  419              		.loc 1 190 5 view .LVU103
  420 0010 16E0     		b	.L29
  421              	.LVL43:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 14
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 14
 
 
  422              	.L36:
@@ -838,7 +838,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  463              	.L29:
  190:lib/flashdb/fdb_utils.c ****         if (start + sizeof(buf) < end) {
  464              		.loc 1 190 18 is_stmt 1 discriminator 1 view .LVU117
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 15
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 15
 
 
  465 0040 BE42     		cmp	r6, r7
@@ -898,7 +898,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  507              	.L40:
  508              	.LCFI6:
  509              		.cfi_restore_state
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 16
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 16
 
 
  206:lib/flashdb/fdb_utils.c ****     } else {
@@ -958,7 +958,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  554 000c 2346     		mov	r3, r4
  555 000e 0A68     		ldr	r2, [r1]
  556 0010 C968     		ldr	r1, [r1, #12]
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 17
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 17
 
 
  557              	.LVL59:
@@ -1018,7 +1018,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  284:lib/flashdb/fdb_utils.c ****         return _fdb_file_erase(db, addr, size);
  285:lib/flashdb/fdb_utils.c **** #else
  286:lib/flashdb/fdb_utils.c ****         return FDB_ERASE_ERR;
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 18
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 18
 
 
  601              		.loc 1 286 16 view .LVU153
@@ -1078,7 +1078,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  299:lib/flashdb/fdb_utils.c **** fdb_err_t _fdb_flash_write(fdb_db_t db, uint32_t addr, const void *buf, size_t size, bool sync)
  300:lib/flashdb/fdb_utils.c **** {
  639              		.loc 1 300 1 is_stmt 1 view -0
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 19
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 19
 
 
  640              		.cfi_startproc
@@ -1138,7 +1138,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  673              	.L54:
  307:lib/flashdb/fdb_utils.c **** #endif /* FDB_USING_FILE_MODE */
  674              		.loc 1 307 16 view .LVU173
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 20
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 20
 
 
  675 0014 0320     		movs	r0, #3
@@ -1198,7 +1198,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  152:lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
  721              		.loc 1 152 5 view .LVU180
  722 0008 9A42     		cmp	r2, r3
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 21
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 21
 
 
  723 000a 14D2     		bcs	.L65
@@ -1258,7 +1258,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  763              		@ sp needed
  764 0034 70BD     		pop	{r4, r5, r6, pc}
  765              	.LVL83:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 22
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 22
 
 
  766              	.L65:
@@ -1318,7 +1318,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  153:lib/flashdb/fdb_utils.c **** 
  809              		.loc 1 153 5 view .LVU206
  810 0064 FEE7     		b	.L61
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 23
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 23
 
 
  811              	.LVL93:
@@ -1378,7 +1378,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  848              		.loc 1 337 5 view .LVU215
  849              		.loc 1 337 7 is_stmt 0 view .LVU216
  850 0000 0BB9     		cbnz	r3, .L76
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 24
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 24
 
 
  324:lib/flashdb/fdb_utils.c ****     size_t align_remain;
@@ -1438,7 +1438,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  885              		.cfi_def_cfa_offset 4
  886              		@ sp needed
  887 0018 00BD     		pop	{pc}
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 25
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 25
 
 
  888              		.cfi_endproc
@@ -1498,7 +1498,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  941 0084 5E10694C 		.word	1281953886
  942 0088 E44160D5 		.word	-715111964
  943 008c 727167A2 		.word	-1570279054
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 26
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 26
 
 
  944 0090 D1E4033C 		.word	1006888145
@@ -1558,7 +1558,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  998 0168 EAB8BE8B 		.word	-1950435094
  999 016c 7C88B9FC 		.word	-54949764
  1000 0170 DF1DDD62 		.word	1658658271
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 27
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 27
 
 
  1001 0174 492DDA15 		.word	366619977
@@ -1618,7 +1618,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  1055 024c FEC20669 		.word	1762050814
  1056 0250 5D5762F7 		.word	-144550051
  1057 0254 CB676580 		.word	-2140837941
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 28
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 28
 
 
  1058 0258 71366C19 		.word	426522225
@@ -1678,7 +1678,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  1112 0330 9B8ED292 		.word	-1831694693
  1113 0334 0DBED5E5 		.word	-438977011
  1114 0338 B7EFDC7C 		.word	2094854071
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 29
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 29
 
 
  1115 033c 21DFDB0B 		.word	198958881
@@ -1738,52 +1738,52 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 1
  1169              		.file 5 "lib/fal/fal_def.h"
  1170              		.file 6 "lib/flashdb/fdb_def.h"
  1171              		.file 7 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 30
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 30
 
 
  1172              		.file 8 "lib/fal/fal.h"
  1173              		.file 9 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
  1174              		.file 10 "<built-in>"
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s 			page 31
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s 			page 31
 
 
 DEFINED SYMBOLS
                             *ABS*:00000000 fdb_utils.c
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:21     .text.fdb_calc_crc32:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:27     .text.fdb_calc_crc32:00000000 fdb_calc_crc32
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:80     .text.fdb_calc_crc32:00000024 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:907    .rodata.crc32_table:00000000 crc32_table
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:85     .text._fdb_set_status:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:91     .text._fdb_set_status:00000000 _fdb_set_status
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:148    .text._fdb_get_status:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:154    .text._fdb_get_status:00000000 _fdb_get_status
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:208    .text.fdb_blob_make:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:214    .text.fdb_blob_make:00000000 fdb_blob_make
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:235    .text._fdb_flash_read:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:241    .text._fdb_flash_read:00000000 _fdb_flash_read
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:293    .rodata._fdb_read_status.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:303    .text._fdb_read_status:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:309    .text._fdb_read_status:00000000 _fdb_read_status
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:372    .text._fdb_read_status:00000034 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:895    .rodata.__func__.0:00000000 __func__.0
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:380    .text._fdb_continue_ff_addr:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:386    .text._fdb_continue_ff_addr:00000000 _fdb_continue_ff_addr
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:519    .text.fdb_blob_read:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:525    .text.fdb_blob_read:00000000 fdb_blob_read
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:575    .text._fdb_flash_erase:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:581    .text._fdb_flash_erase:00000000 _fdb_flash_erase
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:630    .text._fdb_flash_write:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:636    .text._fdb_flash_write:00000000 _fdb_flash_write
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:688    .rodata._fdb_write_status.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:692    .text._fdb_write_status:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:698    .text._fdb_write_status:00000000 _fdb_write_status
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:821    .text._fdb_write_status:0000006c $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:901    .rodata.__func__.1:00000000 __func__.1
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:830    .text._fdb_flash_write_align:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:836    .text._fdb_flash_write_align:00000000 _fdb_flash_write_align
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:892    .rodata.__func__.0:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:898    .rodata.__func__.1:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccGZTLwq.s:904    .rodata.crc32_table:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:21     .text.fdb_calc_crc32:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:27     .text.fdb_calc_crc32:00000000 fdb_calc_crc32
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:80     .text.fdb_calc_crc32:00000024 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:907    .rodata.crc32_table:00000000 crc32_table
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:85     .text._fdb_set_status:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:91     .text._fdb_set_status:00000000 _fdb_set_status
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:148    .text._fdb_get_status:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:154    .text._fdb_get_status:00000000 _fdb_get_status
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:208    .text.fdb_blob_make:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:214    .text.fdb_blob_make:00000000 fdb_blob_make
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:235    .text._fdb_flash_read:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:241    .text._fdb_flash_read:00000000 _fdb_flash_read
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:293    .rodata._fdb_read_status.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:303    .text._fdb_read_status:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:309    .text._fdb_read_status:00000000 _fdb_read_status
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:372    .text._fdb_read_status:00000034 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:895    .rodata.__func__.0:00000000 __func__.0
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:380    .text._fdb_continue_ff_addr:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:386    .text._fdb_continue_ff_addr:00000000 _fdb_continue_ff_addr
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:519    .text.fdb_blob_read:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:525    .text.fdb_blob_read:00000000 fdb_blob_read
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:575    .text._fdb_flash_erase:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:581    .text._fdb_flash_erase:00000000 _fdb_flash_erase
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:630    .text._fdb_flash_write:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:636    .text._fdb_flash_write:00000000 _fdb_flash_write
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:688    .rodata._fdb_write_status.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:692    .text._fdb_write_status:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:698    .text._fdb_write_status:00000000 _fdb_write_status
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:821    .text._fdb_write_status:0000006c $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:901    .rodata.__func__.1:00000000 __func__.1
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:830    .text._fdb_flash_write_align:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:836    .text._fdb_flash_write_align:00000000 _fdb_flash_write_align
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:892    .rodata.__func__.0:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:898    .rodata.__func__.1:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccHyb6fr.s:904    .rodata.crc32_table:00000000 $d
 
 UNDEFINED SYMBOLS
 memset

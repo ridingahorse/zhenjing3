@@ -128,8 +128,11 @@ C_INCLUDES =  \
 -IDrivers/CMSIS/Device/ST/STM32F4xx/Include \
 -IDrivers/CMSIS/Include
 
-# 用户头文件路径：自动收集 bsp/* 与 lib/* 下含 .h 的目录（新增组件无需再改）
-C_INCLUDES += $(addprefix -I,$(sort $(dir $(wildcard bsp/*/*.h) $(wildcard lib/*/*.h))))
+# 用户头文件路径：自动收集 bsp 与 lib 下含 .h 的目录（新增组件无需再改）
+# bsp/*.h        → bsp/ 根目录的聚合头（如 bsp.h）
+# bsp/*/*.h      → 各外设子目录的头（如 bsp/uart/drv_uart.h）
+# lib/*/*.h      → 各第三方库 / 软件组件的头
+C_INCLUDES += $(addprefix -I,$(sort $(dir $(wildcard bsp/*.h) $(wildcard bsp/*/*.h) $(wildcard lib/*/*.h))))
 
 
 # compile gcc flags

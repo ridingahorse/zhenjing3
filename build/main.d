@@ -25,10 +25,12 @@ build/main.o: Core/Src/main.c Core/Inc/main.h \
  Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_ex.h \
  Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rtc.h \
  Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rtc_ex.h \
- Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h \
- bsp/uart/drv_uart.h bsp/uart/drvp_uart.h lib/fal/fal.h \
- lib/fal/rtconfig.h bsp/flash/fal_cfg.h lib/fal/fal_def.h \
- lib/flashdb/flashdb.h bsp/flash/fdb_cfg.h lib/flashdb/fdb_def.h
+ Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h bsp/bsp.h \
+ bsp/gpio/drv_gpio.h bsp/gpio/drvp_gpio.h bsp/uart/drv_uart.h \
+ bsp/uart/drvp_uart.h bsp/rtc/drv_rtc.h bsp/rtc/drvp_rtc.h lib/utc/utc.h \
+ bsp/wdt/drv_wdt.h bsp/wdt/drvp_wdt.h lib/fal/fal.h lib/fal/rtconfig.h \
+ bsp/flash/fal_cfg.h lib/fal/fal_def.h lib/flashdb/flashdb.h \
+ bsp/flash/fdb_cfg.h lib/flashdb/fdb_def.h
 Core/Inc/main.h:
 Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal.h:
 Core/Inc/stm32f4xx_hal_conf.h:
@@ -59,8 +61,16 @@ Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_pwr_ex.h:
 Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rtc.h:
 Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_rtc_ex.h:
 Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h:
+bsp/bsp.h:
+bsp/gpio/drv_gpio.h:
+bsp/gpio/drvp_gpio.h:
 bsp/uart/drv_uart.h:
 bsp/uart/drvp_uart.h:
+bsp/rtc/drv_rtc.h:
+bsp/rtc/drvp_rtc.h:
+lib/utc/utc.h:
+bsp/wdt/drv_wdt.h:
+bsp/wdt/drvp_wdt.h:
 lib/fal/fal.h:
 lib/fal/rtconfig.h:
 bsp/flash/fal_cfg.h:

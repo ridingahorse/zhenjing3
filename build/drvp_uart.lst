@@ -1,4 +1,4 @@
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 1
 
 
    1              		.cpu cortex-m4
@@ -58,7 +58,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
   28:bsp/uart/drvp_uart.c **** static UART_HandleTypeDef g_huart[DRVP_UART_MAX];
   29:bsp/uart/drvp_uart.c **** 
   30:bsp/uart/drvp_uart.c **** static const uart_hw_t g_uart_map[DRVP_UART_MAX] = {
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 2
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 2
 
 
   31:bsp/uart/drvp_uart.c ****     /* 0: USART1 */
@@ -118,7 +118,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
   64              		.thumb_func
   66              	uart_rx_none:
   67              	.LVL4:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 3
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 3
 
 
   68              	.LFB135:
@@ -178,7 +178,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  108 000e 1963     		str	r1, [r3, #48]
  109              		.loc 1 65 5 view .LVU17
  110 0010 196B     		ldr	r1, [r3, #48]
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 4
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 4
 
 
  111 0012 01F00101 		and	r1, r1, #1
@@ -238,7 +238,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  162 0054 049B     		ldr	r3, [sp, #16]
  163              	.LBE5:
  164              		.loc 1 68 5 view .LVU37
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 5
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 5
 
 
   69:bsp/uart/drvp_uart.c **** 
@@ -298,7 +298,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  208              	.LBB7:
   72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
  209              		.loc 1 72 27 view .LVU48
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 6
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 6
 
 
  210 0080 0023     		movs	r3, #0
@@ -358,7 +358,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
   74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
  251              		.loc 1 74 27 view .LVU62
  252 00b4 0023     		movs	r3, #0
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 7
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 7
 
 
  253 00b6 0893     		str	r3, [sp, #32]
@@ -418,7 +418,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  295              		.cfi_endproc
  296              	.LFE136:
  298              		.section	.text.stm32_open,"ax",%progbits
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 8
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 8
 
 
  299              		.align	1
@@ -478,7 +478,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  126:bsp/uart/drvp_uart.c **** 
  127:bsp/uart/drvp_uart.c **** static int stm32_open(int index)
  128:bsp/uart/drvp_uart.c **** {
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 9
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 9
 
 
  307              		.loc 1 128 1 is_stmt 1 view -0
@@ -538,7 +538,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  134:bsp/uart/drvp_uart.c **** 
  135:bsp/uart/drvp_uart.c **** static int stm32_close(int index)
  136:bsp/uart/drvp_uart.c **** {
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 10
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 10
 
 
  356              		.loc 1 136 1 is_stmt 1 view -0
@@ -598,7 +598,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  142:bsp/uart/drvp_uart.c **** 
  143:bsp/uart/drvp_uart.c **** static int stm32_write(int index, uint8_t dat)
  144:bsp/uart/drvp_uart.c **** {
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 11
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 11
 
 
  405              		.loc 1 144 1 is_stmt 1 view -0
@@ -658,7 +658,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  445              		.loc 1 155 1 view .LVU117
  446 001a 10BD     		pop	{r4, pc}
  447              	.LVL20:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 12
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 12
 
 
  448              	.L30:
@@ -718,7 +718,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  494              		.loc 1 160 40 discriminator 2 view .LVU130
  495 0012 F8E7     		b	.L34
  496              	.LVL27:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 13
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 13
 
 
  497              	.L35:
@@ -778,7 +778,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  531              		.loc 1 182 5 is_stmt 1 view .LVU135
  532              		.loc 1 182 27 is_stmt 0 view .LVU136
  533 0004 FFF7FEFF 		bl	get_uart
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 14
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 14
 
 
  534              	.LVL30:
@@ -838,7 +838,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  578              	.LVL34:
  579              		.loc 1 191 13 view .LVU157
  580 0034 9847     		blx	r3
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 15
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 15
 
 
  581              	.LVL35:
@@ -898,7 +898,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  625 0008 68B1     		cbz	r0, .L50
  168:bsp/uart/drvp_uart.c ****         HAL_NVIC_EnableIRQ(hw->irqn);
  626              		.loc 1 168 5 is_stmt 1 view .LVU167
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 16
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 16
 
 
  168:bsp/uart/drvp_uart.c ****         HAL_NVIC_EnableIRQ(hw->irqn);
@@ -958,7 +958,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  672              		.cfi_startproc
  673              		@ args = 0, pretend = 0, frame = 24
  674              		@ frame_needed = 0, uses_anonymous_args = 0
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 17
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 17
 
 
   82:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
@@ -1018,7 +1018,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  715              		.loc 1 94 18 is_stmt 0 view .LVU192
  716 0020 0123     		movs	r3, #1
  717 0022 0393     		str	r3, [sp, #12]
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 18
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 18
 
 
   95:bsp/uart/drvp_uart.c **** 
@@ -1078,7 +1078,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  754              		.loc 1 106 30 is_stmt 0 view .LVU210
  755 004a 6B68     		ldr	r3, [r5, #4]
  106:bsp/uart/drvp_uart.c ****     h->Init.BaudRate     = baudrate;
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 19
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 19
 
 
  756              		.loc 1 106 26 view .LVU211
@@ -1138,7 +1138,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  792 0072 D360     		str	r3, [r2, #12]
  120:bsp/uart/drvp_uart.c ****     HAL_NVIC_EnableIRQ(hw->irqn);
  793              		.loc 1 120 5 view .LVU230
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 20
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 20
 
 
  794 0074 0022     		movs	r2, #0
@@ -1198,7 +1198,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  839              		.cfi_endproc
  840              	.LFE137:
  842              		.section	.text.USART1_IRQHandler,"ax",%progbits
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 21
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 21
 
 
  843              		.align	1
@@ -1258,7 +1258,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  898              		.global	USART3_IRQHandler
  899              		.syntax unified
  900              		.thumb
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 22
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 22
 
 
  901              		.thumb_func
@@ -1318,7 +1318,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  958              	.LFB148:
  202:bsp/uart/drvp_uart.c **** void UART5_IRQHandler(void)  { uart_irq_dispatch(DRVP_UART_4); }
  959              		.loc 1 202 30 is_stmt 1 view -0
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 23
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 23
 
 
  960              		.cfi_startproc
@@ -1378,7 +1378,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  1021 002c 0400     		.short	4
  1022 002e 07       		.byte	7
  1023 002f 00       		.space	1
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 24
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 24
 
 
  1024 0030 00000240 		.word	1073872896
@@ -1438,63 +1438,63 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
  1076              		.file 6 "Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h"
  1077              		.file 7 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h"
  1078              		.file 8 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h"
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 25
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 25
 
 
  1079              		.file 9 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_dma.h"
  1080              		.file 10 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h"
  1081              		.file 11 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_cortex.h"
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 26
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s 			page 26
 
 
 DEFINED SYMBOLS
                             *ABS*:00000000 drvp_uart.c
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:21     .text.get_uart:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:26     .text.get_uart:00000000 get_uart
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:56     .text.get_uart:00000014 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1003   .rodata.g_uart_map:00000000 g_uart_map
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:61     .text.uart_rx_none:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:66     .text.uart_rx_none:00000000 uart_rx_none
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:82     .text.enable_periph_clocks:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:87     .text.enable_periph_clocks:00000000 enable_periph_clocks
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:170    .text.enable_periph_clocks:0000005e $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:294    .text.enable_periph_clocks:000000e8 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:299    .text.stm32_open:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:304    .text.stm32_open:00000000 stm32_open
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:348    .text.stm32_close:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:353    .text.stm32_close:00000000 stm32_close
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:397    .text.stm32_write:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:402    .text.stm32_write:00000000 stm32_write
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:458    .text.stm32_set_rx_callback:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:463    .text.stm32_set_rx_callback:00000000 stm32_set_rx_callback
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:506    .text.stm32_set_rx_callback:0000001c $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:993    .data.g_rx_cb:00000000 g_rx_cb
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:512    .text.uart_irq_dispatch:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:517    .text.uart_irq_dispatch:00000000 uart_irq_dispatch
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:595    .text.uart_irq_dispatch:0000003c $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:600    .text.stm32_irq_enable:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:605    .text.stm32_irq_enable:00000000 stm32_irq_enable
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:663    .text.stm32_init:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:668    .text.stm32_init:00000000 stm32_init
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:837    .text.stm32_init:000000a4 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:843    .text.USART1_IRQHandler:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:849    .text.USART1_IRQHandler:00000000 USART1_IRQHandler
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:870    .text.USART2_IRQHandler:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:876    .text.USART2_IRQHandler:00000000 USART2_IRQHandler
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:897    .text.USART3_IRQHandler:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:903    .text.USART3_IRQHandler:00000000 USART3_IRQHandler
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:924    .text.UART4_IRQHandler:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:930    .text.UART4_IRQHandler:00000000 UART4_IRQHandler
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:951    .text.UART5_IRQHandler:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:957    .text.UART5_IRQHandler:00000000 UART5_IRQHandler
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:982    .rodata.drvp_uart:00000000 drvp_uart
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:979    .rodata.drvp_uart:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:990    .data.g_rx_cb:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1000   .rodata.g_uart_map:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1068   .bss.g_huart:00000000 g_huart
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1065   .bss.g_huart:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:175    .text.enable_periph_clocks:00000063 $d
-C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:175    .text.enable_periph_clocks:00000064 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:21     .text.get_uart:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:26     .text.get_uart:00000000 get_uart
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:56     .text.get_uart:00000014 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:1003   .rodata.g_uart_map:00000000 g_uart_map
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:61     .text.uart_rx_none:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:66     .text.uart_rx_none:00000000 uart_rx_none
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:82     .text.enable_periph_clocks:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:87     .text.enable_periph_clocks:00000000 enable_periph_clocks
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:170    .text.enable_periph_clocks:0000005e $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:294    .text.enable_periph_clocks:000000e8 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:299    .text.stm32_open:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:304    .text.stm32_open:00000000 stm32_open
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:348    .text.stm32_close:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:353    .text.stm32_close:00000000 stm32_close
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:397    .text.stm32_write:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:402    .text.stm32_write:00000000 stm32_write
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:458    .text.stm32_set_rx_callback:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:463    .text.stm32_set_rx_callback:00000000 stm32_set_rx_callback
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:506    .text.stm32_set_rx_callback:0000001c $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:993    .data.g_rx_cb:00000000 g_rx_cb
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:512    .text.uart_irq_dispatch:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:517    .text.uart_irq_dispatch:00000000 uart_irq_dispatch
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:595    .text.uart_irq_dispatch:0000003c $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:600    .text.stm32_irq_enable:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:605    .text.stm32_irq_enable:00000000 stm32_irq_enable
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:663    .text.stm32_init:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:668    .text.stm32_init:00000000 stm32_init
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:837    .text.stm32_init:000000a4 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:843    .text.USART1_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:849    .text.USART1_IRQHandler:00000000 USART1_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:870    .text.USART2_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:876    .text.USART2_IRQHandler:00000000 USART2_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:897    .text.USART3_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:903    .text.USART3_IRQHandler:00000000 USART3_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:924    .text.UART4_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:930    .text.UART4_IRQHandler:00000000 UART4_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:951    .text.UART5_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:957    .text.UART5_IRQHandler:00000000 UART5_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:982    .rodata.drvp_uart:00000000 drvp_uart
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:979    .rodata.drvp_uart:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:990    .data.g_rx_cb:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:1000   .rodata.g_uart_map:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:1068   .bss.g_huart:00000000 g_huart
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:1065   .bss.g_huart:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:175    .text.enable_periph_clocks:00000063 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc63wBcO.s:175    .text.enable_periph_clocks:00000064 $t
 
 UNDEFINED SYMBOLS
 HAL_NVIC_DisableIRQ

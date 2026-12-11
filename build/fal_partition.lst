@@ -1,4 +1,4 @@
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 1
 
 
    1              		.cpu cortex-m4
@@ -58,7 +58,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
   28:lib/fal/fal_partition.c ****  * When this option is disable, it will auto find the partition table on a specified location in fl
   29:lib/fal/fal_partition.c ****  */
   30:lib/fal/fal_partition.c **** #ifdef FAL_PART_HAS_TABLE_CFG
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 2
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 2
 
 
   31:lib/fal/fal_partition.c **** 
@@ -118,7 +118,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
   85:lib/fal/fal_partition.c ****         for (i = 0; i < partition_table_len; i++)
   86:lib/fal/fal_partition.c ****         {
   87:lib/fal/fal_partition.c ****             part = &partition_table[i];
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 3
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 3
 
 
   88:lib/fal/fal_partition.c ****             if (strlen(part->name) > part_name_max)
@@ -178,7 +178,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  142:lib/fal/fal_partition.c ****         }
  143:lib/fal/fal_partition.c **** 
  144:lib/fal/fal_partition.c ****         if (table[i].offset >= (long)flash_dev->len)
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 4
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 4
 
 
  145:lib/fal/fal_partition.c ****         {
@@ -238,7 +238,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  199:lib/fal/fal_partition.c ****     table_item_size = sizeof(struct fal_partition);
  200:lib/fal/fal_partition.c ****     new_part = (fal_partition_t)FAL_MALLOC(table_item_size);
  201:lib/fal/fal_partition.c ****     if (new_part == NULL)
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 5
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 5
 
 
  202:lib/fal/fal_partition.c ****     {
@@ -298,7 +298,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  256:lib/fal/fal_partition.c ****                 }
  257:lib/fal/fal_partition.c ****             }
  258:lib/fal/fal_partition.c ****         }
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 6
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 6
 
 
  259:lib/fal/fal_partition.c ****     }
@@ -358,7 +358,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  313:lib/fal/fal_partition.c **** #if FAL_DEBUG
  314:lib/fal/fal_partition.c ****     fal_show_part_table();
  315:lib/fal/fal_partition.c **** #endif
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 7
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 7
 
 
  316:lib/fal/fal_partition.c **** 
@@ -418,7 +418,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
   41 0002 1B68     		ldr	r3, [r3]
   42 0004 C01A     		subs	r0, r0, r3
   43              	.LVL1:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 8
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 8
 
 
   44              		.loc 1 357 34 view .LVU7
@@ -478,7 +478,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
   84              	.LCFI0:
   85              		.cfi_def_cfa_offset 24
   86              		.cfi_offset 4, -24
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 9
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 9
 
 
   87              		.cfi_offset 5, -20
@@ -538,7 +538,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  127 0028 F3D0     		beq	.L6
  144:lib/fal/fal_partition.c ****         {
  128              		.loc 1 144 9 is_stmt 1 view .LVU25
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 10
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 10
 
 
  144:lib/fal/fal_partition.c ****         {
@@ -598,7 +598,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  170 005c BDE8F081 		pop	{r4, r5, r6, r7, r8, pc}
  171              	.LVL12:
  172              	.L13:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 11
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 11
 
 
  157:lib/fal/fal_partition.c **** 
@@ -658,7 +658,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  205      2D2D2D2D 
  205      2D2D00
  206 00d6 0000     		.align	2
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 12
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 12
 
 
  207              	.LC9:
@@ -718,7 +718,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
   83:lib/fal/fal_partition.c ****     {
  246              		.loc 1 83 8 view .LVU46
  247 000c B8F1000F 		cmp	r8, #0
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 13
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 13
 
 
  248 0010 3CD1     		bne	.L22
@@ -778,7 +778,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  292              		.loc 1 101 5 discriminator 1 view .LVU56
  293 0052 2C48     		ldr	r0, .L26+28
  294 0054 FFF7FEFF 		bl	printf
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 14
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 14
 
 
  295              	.LVL22:
@@ -838,7 +838,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  334              		.loc 1 92 17 is_stmt 0 view .LVU71
  335 007c 04F11C00 		add	r0, r4, #28
  336 0080 FFF7FEFF 		bl	strlen
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 15
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 15
 
 
  337              	.LVL29:
@@ -898,7 +898,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  380 00ba 1448     		ldr	r0, .L26+36
  381 00bc FFF7FEFF 		bl	printf
  382              	.LVL35:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 16
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 16
 
 
  111:lib/fal/fal_partition.c ****                 FAL_DEV_NAME_MAX, part->flash_name, part->offset, part->len);
@@ -958,7 +958,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  429 0110 00010000 		.word	.LC10
  430              		.cfi_endproc
  431              	.LFE3:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 17
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 17
 
 
  433              		.section	.text.fal_partition_init,"ax",%progbits
@@ -1018,7 +1018,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  304:lib/fal/fal_partition.c ****     {
  476              		.loc 1 304 9 is_stmt 0 view .LVU103
  477 001a FFF7FEFF 		bl	check_and_update_part_cache
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 18
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 18
 
 
  478              	.LVL42:
@@ -1078,7 +1078,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  337:lib/fal/fal_partition.c **** 
  526              		.loc 1 337 20 view .LVU112
  339:lib/fal/fal_partition.c **** 
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 19
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 19
 
 
  527              		.loc 1 339 5 view .LVU113
@@ -1138,7 +1138,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  569 002e 00BF     		.align	2
  570              	.L42:
  571 0030 00000000 		.word	partition_table_len
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 20
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 20
 
 
  572 0034 00000000 		.word	partition_table
@@ -1198,7 +1198,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  611 0010 00000000 		.word	partition_table
  612              		.cfi_endproc
  613              	.LFE8:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 21
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 21
 
 
  615              		.section	.text.fal_set_partition_table_temp,"ax",%progbits
@@ -1258,7 +1258,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  653 0010 1C60     		str	r4, [r3]
  393:lib/fal/fal_partition.c **** }
  654              		.loc 1 393 1 view .LVU147
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 22
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 22
 
 
  655 0012 38BD     		pop	{r3, r4, r5, pc}
@@ -1318,7 +1318,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  401:lib/fal/fal_partition.c ****  * @param size read size
  402:lib/fal/fal_partition.c ****  *
  403:lib/fal/fal_partition.c ****  * @return >= 0: successful read data size
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 23
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 23
 
 
  404:lib/fal/fal_partition.c ****  *           -1: error
@@ -1378,7 +1378,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  725 0012 2046     		mov	r0, r4
  726 0014 FFF7FEFF 		bl	flash_device_find_by_part
  727              	.LVL58:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 24
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 24
 
 
  421:lib/fal/fal_partition.c ****     if (flash_dev == NULL)
@@ -1438,7 +1438,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  765              	.LVL66:
  416:lib/fal/fal_partition.c ****         return -1;
  766              		.loc 1 416 9 is_stmt 1 discriminator 1 view .LVU176
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 25
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 25
 
 
  767 003a 1748     		ldr	r0, .L59+8
@@ -1498,7 +1498,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  810              	.LVL76:
  430:lib/fal/fal_partition.c ****     }
  811              		.loc 1 430 9 is_stmt 0 view .LVU188
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 26
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 26
 
 
  812 0078 FFF7FEFF 		bl	printf
@@ -1558,7 +1558,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  849              		.section	.text.fal_partition_write,"ax",%progbits
  850              		.align	1
  851              		.global	fal_partition_write
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 27
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 27
 
 
  852              		.syntax unified
@@ -1618,7 +1618,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  886              		.loc 1 455 27 view .LVU201
  887 0008 A36B     		ldr	r3, [r4, #56]
  888              	.LVL83:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 28
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 28
 
 
  889              		.loc 1 455 8 view .LVU202
@@ -1678,7 +1678,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  923 002a 2846     		mov	r0, r5
  924 002c F8BD     		pop	{r3, r4, r5, r6, r7, pc}
  925              	.LVL89:
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 29
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 29
 
 
  926              	.L66:
@@ -1738,7 +1738,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  465:lib/fal/fal_partition.c ****     }
  969              		.loc 1 465 9 view .LVU226
  465:lib/fal/fal_partition.c ****     }
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 30
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 30
 
 
  970              		.loc 1 465 16 is_stmt 0 view .LVU227
@@ -1798,7 +1798,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  1014      6E206572 
  1014      61736520 
  1014      6572726F 
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 31
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 31
 
 
  1015 006b 206F6620 		.ascii	" of the partition(%s).\000"
@@ -1858,7 +1858,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  492:lib/fal/fal_partition.c ****     assert(part);
  1046              		.loc 1 492 5 view .LVU237
  1047              		.loc 1 492 17 view .LVU238
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 32
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 32
 
 
  493:lib/fal/fal_partition.c **** 
@@ -1918,7 +1918,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  510:lib/fal/fal_partition.c ****         log_e("Partition erase error! Flash device(%s) erase error!", part->flash_name);
  511:lib/fal/fal_partition.c ****     }
  512:lib/fal/fal_partition.c **** 
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 33
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 33
 
 
  513:lib/fal/fal_partition.c ****     return ret;
@@ -1978,7 +1978,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  1127              	.LVL123:
  503:lib/fal/fal_partition.c ****         return -1;
  1128              		.loc 1 503 9 discriminator 2 view .LVU265
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 34
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 34
 
 
  1129 005e 0D48     		ldr	r0, .L79+12
@@ -2038,7 +2038,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  1178              	.LVL131:
  1179              	.LFB13:
  515:lib/fal/fal_partition.c **** 
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 35
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 35
 
 
  516:lib/fal/fal_partition.c **** /**
@@ -2098,7 +2098,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  1218      6E5F7265 
  1218      616400
  1219              		.section	.rodata.__FUNCTION__.3,"a"
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 36
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 36
 
 
  1220              		.align	2
@@ -2158,7 +2158,7 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  1264 005c 6F6E6368 		.ascii	"onchip\000"
  1264      697000
  1265 0063 00000000 		.space	17
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 37
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 37
 
 
  1265      00000000 
@@ -2212,67 +2212,67 @@ ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 1
  1292              		.file 7 "lib/fal/fal.h"
  1293              		.file 8 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
  1294              		.file 9 "<built-in>"
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 38
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 38
 
 
 DEFINED SYMBOLS
                             *ABS*:00000000 fal_partition.c
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:21     .text.flash_device_find_by_part:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:26     .text.flash_device_find_by_part:00000000 flash_device_find_by_part
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:53     .text.flash_device_find_by_part:00000010 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1246   .bss.partition_table:00000000 partition_table
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1240   .bss.part_flash_cache:00000000 part_flash_cache
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:59     .rodata.check_and_update_part_cache.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:70     .text.check_and_update_part_cache:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:75     .text.check_and_update_part_cache:00000000 check_and_update_part_cache
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:176    .text.check_and_update_part_cache:00000060 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1223   .rodata.__FUNCTION__.3:00000000 __FUNCTION__.3
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1229   .bss.partition_table_len:00000000 partition_table_len
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:186    .rodata.fal_show_part_table.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:214    .text.fal_show_part_table:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:220    .text.fal_show_part_table:00000000 fal_show_part_table
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:419    .text.fal_show_part_table:000000e8 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:434    .text.fal_partition_init:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:440    .text.fal_partition_init:00000000 fal_partition_init
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:495    .text.fal_partition_init:0000002c $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1234   .bss.init_ok:00000000 init_ok
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1252   FalPartTable:00000000 partition_table_def
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:503    .text.fal_partition_find:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:509    .text.fal_partition_find:00000000 fal_partition_find
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:571    .text.fal_partition_find:00000030 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:577    .text.fal_get_partition_table:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:583    .text.fal_get_partition_table:00000000 fal_get_partition_table
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:610    .text.fal_get_partition_table:0000000c $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:616    .text.fal_set_partition_table_temp:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:622    .text.fal_set_partition_table_temp:00000000 fal_set_partition_table_temp
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:661    .text.fal_set_partition_table_temp:00000014 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:667    .rodata.fal_partition_read.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:679    .text.fal_partition_read:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:685    .text.fal_partition_read:00000000 fal_partition_read
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:827    .text.fal_partition_read:00000090 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1217   .rodata.__FUNCTION__.2:00000000 __FUNCTION__.2
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:837    .rodata.fal_partition_write.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:850    .text.fal_partition_write:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:856    .text.fal_partition_write:00000000 fal_partition_write
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:998    .text.fal_partition_write:00000090 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1211   .rodata.__FUNCTION__.1:00000000 __FUNCTION__.1
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1008   .rodata.fal_partition_erase.str1.4:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1021   .text.fal_partition_erase:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1027   .text.fal_partition_erase:00000000 fal_partition_erase
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1161   .text.fal_partition_erase:00000088 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1205   .rodata.__FUNCTION__.0:00000000 __FUNCTION__.0
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1171   .text.fal_partition_erase_all:00000000 $t
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1177   .text.fal_partition_erase_all:00000000 fal_partition_erase_all
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1202   .rodata.__FUNCTION__.0:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1208   .rodata.__FUNCTION__.1:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1214   .rodata.__FUNCTION__.2:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1220   .rodata.__FUNCTION__.3:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1226   .bss.partition_table_len:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1235   .bss.init_ok:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1237   .bss.part_flash_cache:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1243   .bss.partition_table:00000000 $d
-C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s:1249   FalPartTable:00000000 $d
-ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv2Qrob.s 			page 39
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:21     .text.flash_device_find_by_part:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:26     .text.flash_device_find_by_part:00000000 flash_device_find_by_part
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:53     .text.flash_device_find_by_part:00000010 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1246   .bss.partition_table:00000000 partition_table
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1240   .bss.part_flash_cache:00000000 part_flash_cache
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:59     .rodata.check_and_update_part_cache.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:70     .text.check_and_update_part_cache:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:75     .text.check_and_update_part_cache:00000000 check_and_update_part_cache
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:176    .text.check_and_update_part_cache:00000060 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1223   .rodata.__FUNCTION__.3:00000000 __FUNCTION__.3
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1229   .bss.partition_table_len:00000000 partition_table_len
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:186    .rodata.fal_show_part_table.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:214    .text.fal_show_part_table:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:220    .text.fal_show_part_table:00000000 fal_show_part_table
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:419    .text.fal_show_part_table:000000e8 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:434    .text.fal_partition_init:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:440    .text.fal_partition_init:00000000 fal_partition_init
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:495    .text.fal_partition_init:0000002c $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1234   .bss.init_ok:00000000 init_ok
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1252   FalPartTable:00000000 partition_table_def
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:503    .text.fal_partition_find:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:509    .text.fal_partition_find:00000000 fal_partition_find
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:571    .text.fal_partition_find:00000030 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:577    .text.fal_get_partition_table:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:583    .text.fal_get_partition_table:00000000 fal_get_partition_table
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:610    .text.fal_get_partition_table:0000000c $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:616    .text.fal_set_partition_table_temp:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:622    .text.fal_set_partition_table_temp:00000000 fal_set_partition_table_temp
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:661    .text.fal_set_partition_table_temp:00000014 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:667    .rodata.fal_partition_read.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:679    .text.fal_partition_read:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:685    .text.fal_partition_read:00000000 fal_partition_read
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:827    .text.fal_partition_read:00000090 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1217   .rodata.__FUNCTION__.2:00000000 __FUNCTION__.2
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:837    .rodata.fal_partition_write.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:850    .text.fal_partition_write:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:856    .text.fal_partition_write:00000000 fal_partition_write
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:998    .text.fal_partition_write:00000090 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1211   .rodata.__FUNCTION__.1:00000000 __FUNCTION__.1
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1008   .rodata.fal_partition_erase.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1021   .text.fal_partition_erase:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1027   .text.fal_partition_erase:00000000 fal_partition_erase
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1161   .text.fal_partition_erase:00000088 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1205   .rodata.__FUNCTION__.0:00000000 __FUNCTION__.0
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1171   .text.fal_partition_erase_all:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1177   .text.fal_partition_erase_all:00000000 fal_partition_erase_all
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1202   .rodata.__FUNCTION__.0:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1208   .rodata.__FUNCTION__.1:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1214   .rodata.__FUNCTION__.2:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1220   .rodata.__FUNCTION__.3:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1226   .bss.partition_table_len:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1235   .bss.init_ok:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1237   .bss.part_flash_cache:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1243   .bss.partition_table:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s:1249   FalPartTable:00000000 $d
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccv0038f.s 			page 39
 
 
 
