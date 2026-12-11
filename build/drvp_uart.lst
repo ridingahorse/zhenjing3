@@ -1,0 +1,1504 @@
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 1
+
+
+   1              		.cpu cortex-m4
+   2              		.arch armv7e-m
+   3              		.fpu fpv4-sp-d16
+   4              		.eabi_attribute 27, 1
+   5              		.eabi_attribute 28, 1
+   6              		.eabi_attribute 20, 1
+   7              		.eabi_attribute 21, 1
+   8              		.eabi_attribute 23, 3
+   9              		.eabi_attribute 24, 1
+  10              		.eabi_attribute 25, 1
+  11              		.eabi_attribute 26, 1
+  12              		.eabi_attribute 30, 1
+  13              		.eabi_attribute 34, 1
+  14              		.eabi_attribute 18, 4
+  15              		.file	"drvp_uart.c"
+  16              		.text
+  17              	.Ltext0:
+  18              		.cfi_sections	.debug_frame
+  19              		.file 1 "bsp/uart/drvp_uart.c"
+  20              		.section	.text.get_uart,"ax",%progbits
+  21              		.align	1
+  22              		.syntax unified
+  23              		.thumb
+  24              		.thumb_func
+  26              	get_uart:
+  27              	.LVL0:
+  28              	.LFB134:
+   1:bsp/uart/drvp_uart.c **** /**
+   2:bsp/uart/drvp_uart.c ****  * @file    drvp_uart.c
+   3:bsp/uart/drvp_uart.c ****  * @brief   drvp_uart 的 STM32F4 实现：负责寄存器/HAL 操作 + 中断服务。
+   4:bsp/uart/drvp_uart.c ****  *
+   5:bsp/uart/drvp_uart.c ****  * 中断服务函数（USART1_IRQHandler ... UART5_IRQHandler）直接定义在本文件，
+   6:bsp/uart/drvp_uart.c ****  * 以保持 drvp 层自包含。注意：若后续用 CubeMX 重新生成工程并勾选了串口�
+   7:bsp/uart/drvp_uart.c ****  * stm32f4xx_it.c 中会出现同名函数，造成重复符号——届时删掉 it.c 里的即可
+   8:bsp/uart/drvp_uart.c ****  */
+   9:bsp/uart/drvp_uart.c **** #include "drvp_uart.h"
+  10:bsp/uart/drvp_uart.c **** #include "stm32f4xx_hal.h"
+  11:bsp/uart/drvp_uart.c **** 
+  12:bsp/uart/drvp_uart.c **** /* -------------------------------------------------------------------------
+  13:bsp/uart/drvp_uart.c ****  * 每个串口的硬件描述：句柄、实例、中断号、TX/RX 引脚
+  14:bsp/uart/drvp_uart.c ****  * 顺序与 drvp_uart_index_t 一一对应（位置初始化）。
+  15:bsp/uart/drvp_uart.c ****  * ----------------------------------------------------------------------- */
+  16:bsp/uart/drvp_uart.c **** typedef struct {
+  17:bsp/uart/drvp_uart.c ****     UART_HandleTypeDef *huart;
+  18:bsp/uart/drvp_uart.c ****     USART_TypeDef     *instance;
+  19:bsp/uart/drvp_uart.c ****     IRQn_Type          irqn;
+  20:bsp/uart/drvp_uart.c ****     GPIO_TypeDef      *tx_port;
+  21:bsp/uart/drvp_uart.c ****     uint16_t           tx_pin;
+  22:bsp/uart/drvp_uart.c ****     uint8_t            tx_af;
+  23:bsp/uart/drvp_uart.c ****     GPIO_TypeDef      *rx_port;
+  24:bsp/uart/drvp_uart.c ****     uint16_t           rx_pin;
+  25:bsp/uart/drvp_uart.c ****     uint8_t            rx_af;
+  26:bsp/uart/drvp_uart.c **** } uart_hw_t;
+  27:bsp/uart/drvp_uart.c **** 
+  28:bsp/uart/drvp_uart.c **** static UART_HandleTypeDef g_huart[DRVP_UART_MAX];
+  29:bsp/uart/drvp_uart.c **** 
+  30:bsp/uart/drvp_uart.c **** static const uart_hw_t g_uart_map[DRVP_UART_MAX] = {
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 2
+
+
+  31:bsp/uart/drvp_uart.c ****     /* 0: USART1 */
+  32:bsp/uart/drvp_uart.c ****     { &g_huart[0], USART1, USART1_IRQn, GPIOA, GPIO_PIN_9,  GPIO_AF7_USART1, GPIOA, GPIO_PIN_10, GP
+  33:bsp/uart/drvp_uart.c ****     /* 1: USART2 */
+  34:bsp/uart/drvp_uart.c ****     { &g_huart[1], USART2, USART2_IRQn, GPIOA, GPIO_PIN_2,  GPIO_AF7_USART2, GPIOA, GPIO_PIN_3,  GP
+  35:bsp/uart/drvp_uart.c ****     /* 2: USART3 */
+  36:bsp/uart/drvp_uart.c ****     { &g_huart[2], USART3, USART3_IRQn, GPIOB, GPIO_PIN_10, GPIO_AF7_USART3, GPIOB, GPIO_PIN_11, GP
+  37:bsp/uart/drvp_uart.c ****     /* 3: UART4  */
+  38:bsp/uart/drvp_uart.c ****     { &g_huart[3], UART4,  UART4_IRQn,  GPIOC, GPIO_PIN_10, GPIO_AF8_UART4,  GPIOC, GPIO_PIN_11, GP
+  39:bsp/uart/drvp_uart.c ****     /* 4: UART5  */
+  40:bsp/uart/drvp_uart.c ****     { &g_huart[4], UART5,  UART5_IRQn,  GPIOC, GPIO_PIN_12, GPIO_AF8_UART5,  GPIOD, GPIO_PIN_2,  GP
+  41:bsp/uart/drvp_uart.c **** };
+  42:bsp/uart/drvp_uart.c **** 
+  43:bsp/uart/drvp_uart.c **** static const uart_hw_t *get_uart(int index)
+  44:bsp/uart/drvp_uart.c **** {
+  29              		.loc 1 44 1 view -0
+  30              		.cfi_startproc
+  31              		@ args = 0, pretend = 0, frame = 0
+  32              		@ frame_needed = 0, uses_anonymous_args = 0
+  33              		@ link register save eliminated.
+  45:bsp/uart/drvp_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+  34              		.loc 1 45 5 view .LVU1
+  35              		.loc 1 45 8 is_stmt 0 view .LVU2
+  36 0000 0428     		cmp	r0, #4
+  37 0002 05D8     		bhi	.L3
+  46:bsp/uart/drvp_uart.c ****         return NULL;
+  47:bsp/uart/drvp_uart.c ****     }
+  48:bsp/uart/drvp_uart.c ****     return &g_uart_map[index];
+  38              		.loc 1 48 5 is_stmt 1 view .LVU3
+  39              		.loc 1 48 12 is_stmt 0 view .LVU4
+  40 0004 C0EBC000 		rsb	r0, r0, r0, lsl #3
+  41              	.LVL1:
+  42              		.loc 1 48 12 view .LVU5
+  43 0008 024B     		ldr	r3, .L4
+  44 000a 03EB8000 		add	r0, r3, r0, lsl #2
+  45 000e 7047     		bx	lr
+  46              	.LVL2:
+  47              	.L3:
+  46:bsp/uart/drvp_uart.c ****         return NULL;
+  48              		.loc 1 46 16 view .LVU6
+  49 0010 0020     		movs	r0, #0
+  50              	.LVL3:
+  49:bsp/uart/drvp_uart.c **** }
+  51              		.loc 1 49 1 view .LVU7
+  52 0012 7047     		bx	lr
+  53              	.L5:
+  54              		.align	2
+  55              	.L4:
+  56 0014 00000000 		.word	g_uart_map
+  57              		.cfi_endproc
+  58              	.LFE134:
+  60              		.section	.text.uart_rx_none,"ax",%progbits
+  61              		.align	1
+  62              		.syntax unified
+  63              		.thumb
+  64              		.thumb_func
+  66              	uart_rx_none:
+  67              	.LVL4:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 3
+
+
+  68              	.LFB135:
+  50:bsp/uart/drvp_uart.c **** 
+  51:bsp/uart/drvp_uart.c **** /* 接收回调表（默认空回调，保证调用安全） */
+  52:bsp/uart/drvp_uart.c **** static void uart_rx_none(int index, uint8_t dat)
+  53:bsp/uart/drvp_uart.c **** {
+  69              		.loc 1 53 1 is_stmt 1 view -0
+  70              		.cfi_startproc
+  71              		@ args = 0, pretend = 0, frame = 0
+  72              		@ frame_needed = 0, uses_anonymous_args = 0
+  73              		@ link register save eliminated.
+  54:bsp/uart/drvp_uart.c ****     (void)index;
+  74              		.loc 1 54 5 view .LVU9
+  55:bsp/uart/drvp_uart.c ****     (void)dat;
+  75              		.loc 1 55 5 view .LVU10
+  56:bsp/uart/drvp_uart.c **** }
+  76              		.loc 1 56 1 is_stmt 0 view .LVU11
+  77 0000 7047     		bx	lr
+  78              		.cfi_endproc
+  79              	.LFE135:
+  81              		.section	.text.enable_periph_clocks,"ax",%progbits
+  82              		.align	1
+  83              		.syntax unified
+  84              		.thumb
+  85              		.thumb_func
+  87              	enable_periph_clocks:
+  88              	.LVL5:
+  89              	.LFB136:
+  57:bsp/uart/drvp_uart.c **** static drvp_uart_rx_cb_t g_rx_cb[DRVP_UART_MAX] = {
+  58:bsp/uart/drvp_uart.c ****     uart_rx_none, uart_rx_none, uart_rx_none, uart_rx_none, uart_rx_none
+  59:bsp/uart/drvp_uart.c **** };
+  60:bsp/uart/drvp_uart.c **** 
+  61:bsp/uart/drvp_uart.c **** /* 使能所需外设时钟 */
+  62:bsp/uart/drvp_uart.c **** static void enable_periph_clocks(int index)
+  63:bsp/uart/drvp_uart.c **** {
+  90              		.loc 1 63 1 is_stmt 1 view -0
+  91              		.cfi_startproc
+  92              		@ args = 0, pretend = 0, frame = 40
+  93              		@ frame_needed = 0, uses_anonymous_args = 0
+  94              		@ link register save eliminated.
+  95              		.loc 1 63 1 is_stmt 0 view .LVU13
+  96 0000 8AB0     		sub	sp, sp, #40
+  97              	.LCFI0:
+  98              		.cfi_def_cfa_offset 40
+  64:bsp/uart/drvp_uart.c ****     /* 引脚用到的 GPIO（全打开，简化处理） */
+  65:bsp/uart/drvp_uart.c ****     __HAL_RCC_GPIOA_CLK_ENABLE();
+  99              		.loc 1 65 5 is_stmt 1 view .LVU14
+ 100              	.LBB2:
+ 101              		.loc 1 65 5 view .LVU15
+ 102 0002 0022     		movs	r2, #0
+ 103 0004 0192     		str	r2, [sp, #4]
+ 104              		.loc 1 65 5 view .LVU16
+ 105 0006 384B     		ldr	r3, .L17
+ 106 0008 196B     		ldr	r1, [r3, #48]
+ 107 000a 41F00101 		orr	r1, r1, #1
+ 108 000e 1963     		str	r1, [r3, #48]
+ 109              		.loc 1 65 5 view .LVU17
+ 110 0010 196B     		ldr	r1, [r3, #48]
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 4
+
+
+ 111 0012 01F00101 		and	r1, r1, #1
+ 112 0016 0191     		str	r1, [sp, #4]
+ 113              		.loc 1 65 5 view .LVU18
+ 114 0018 0199     		ldr	r1, [sp, #4]
+ 115              	.LBE2:
+ 116              		.loc 1 65 5 view .LVU19
+  66:bsp/uart/drvp_uart.c ****     __HAL_RCC_GPIOB_CLK_ENABLE();
+ 117              		.loc 1 66 5 view .LVU20
+ 118              	.LBB3:
+ 119              		.loc 1 66 5 view .LVU21
+ 120 001a 0292     		str	r2, [sp, #8]
+ 121              		.loc 1 66 5 view .LVU22
+ 122 001c 196B     		ldr	r1, [r3, #48]
+ 123 001e 41F00201 		orr	r1, r1, #2
+ 124 0022 1963     		str	r1, [r3, #48]
+ 125              		.loc 1 66 5 view .LVU23
+ 126 0024 196B     		ldr	r1, [r3, #48]
+ 127 0026 01F00201 		and	r1, r1, #2
+ 128 002a 0291     		str	r1, [sp, #8]
+ 129              		.loc 1 66 5 view .LVU24
+ 130 002c 0299     		ldr	r1, [sp, #8]
+ 131              	.LBE3:
+ 132              		.loc 1 66 5 view .LVU25
+  67:bsp/uart/drvp_uart.c ****     __HAL_RCC_GPIOC_CLK_ENABLE();
+ 133              		.loc 1 67 5 view .LVU26
+ 134              	.LBB4:
+ 135              		.loc 1 67 5 view .LVU27
+ 136 002e 0392     		str	r2, [sp, #12]
+ 137              		.loc 1 67 5 view .LVU28
+ 138 0030 196B     		ldr	r1, [r3, #48]
+ 139 0032 41F00401 		orr	r1, r1, #4
+ 140 0036 1963     		str	r1, [r3, #48]
+ 141              		.loc 1 67 5 view .LVU29
+ 142 0038 196B     		ldr	r1, [r3, #48]
+ 143 003a 01F00401 		and	r1, r1, #4
+ 144 003e 0391     		str	r1, [sp, #12]
+ 145              		.loc 1 67 5 view .LVU30
+ 146 0040 0399     		ldr	r1, [sp, #12]
+ 147              	.LBE4:
+ 148              		.loc 1 67 5 view .LVU31
+  68:bsp/uart/drvp_uart.c ****     __HAL_RCC_GPIOD_CLK_ENABLE();
+ 149              		.loc 1 68 5 view .LVU32
+ 150              	.LBB5:
+ 151              		.loc 1 68 5 view .LVU33
+ 152 0042 0492     		str	r2, [sp, #16]
+ 153              		.loc 1 68 5 view .LVU34
+ 154 0044 1A6B     		ldr	r2, [r3, #48]
+ 155 0046 42F00802 		orr	r2, r2, #8
+ 156 004a 1A63     		str	r2, [r3, #48]
+ 157              		.loc 1 68 5 view .LVU35
+ 158 004c 1B6B     		ldr	r3, [r3, #48]
+ 159 004e 03F00803 		and	r3, r3, #8
+ 160 0052 0493     		str	r3, [sp, #16]
+ 161              		.loc 1 68 5 view .LVU36
+ 162 0054 049B     		ldr	r3, [sp, #16]
+ 163              	.LBE5:
+ 164              		.loc 1 68 5 view .LVU37
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 5
+
+
+  69:bsp/uart/drvp_uart.c **** 
+  70:bsp/uart/drvp_uart.c ****     switch (index) {
+ 165              		.loc 1 70 5 view .LVU38
+ 166 0056 0428     		cmp	r0, #4
+ 167 0058 10D8     		bhi	.L7
+ 168 005a DFE800F0 		tbb	[pc, r0]
+ 169              	.L10:
+ 170 005e 03       		.byte	(.L14-.L10)/2
+ 171 005f 11       		.byte	(.L13-.L10)/2
+ 172 0060 1E       		.byte	(.L12-.L10)/2
+ 173 0061 2B       		.byte	(.L11-.L10)/2
+ 174 0062 38       		.byte	(.L9-.L10)/2
+ 175 0063 00       		.p2align 1
+ 176              	.L14:
+  71:bsp/uart/drvp_uart.c ****         case DRVP_UART_0: __HAL_RCC_USART1_CLK_ENABLE(); break;
+ 177              		.loc 1 71 27 view .LVU39
+ 178              	.LBB6:
+ 179              		.loc 1 71 27 view .LVU40
+ 180 0064 0023     		movs	r3, #0
+ 181 0066 0593     		str	r3, [sp, #20]
+ 182              		.loc 1 71 27 view .LVU41
+ 183 0068 1F4B     		ldr	r3, .L17
+ 184 006a 5A6C     		ldr	r2, [r3, #68]
+ 185 006c 42F01002 		orr	r2, r2, #16
+ 186 0070 5A64     		str	r2, [r3, #68]
+ 187              		.loc 1 71 27 view .LVU42
+ 188 0072 5B6C     		ldr	r3, [r3, #68]
+ 189 0074 03F01003 		and	r3, r3, #16
+ 190 0078 0593     		str	r3, [sp, #20]
+ 191              		.loc 1 71 27 view .LVU43
+ 192 007a 059B     		ldr	r3, [sp, #20]
+ 193              	.LBE6:
+ 194              		.loc 1 71 27 view .LVU44
+ 195              		.loc 1 71 58 view .LVU45
+ 196              	.L7:
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_2: __HAL_RCC_USART3_CLK_ENABLE(); break;
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+  75:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+  76:bsp/uart/drvp_uart.c ****         default: break;
+  77:bsp/uart/drvp_uart.c ****     }
+  78:bsp/uart/drvp_uart.c **** }
+ 197              		.loc 1 78 1 is_stmt 0 view .LVU46
+ 198 007c 0AB0     		add	sp, sp, #40
+ 199              	.LCFI1:
+ 200              		.cfi_remember_state
+ 201              		.cfi_def_cfa_offset 0
+ 202              		@ sp needed
+ 203 007e 7047     		bx	lr
+ 204              	.L13:
+ 205              	.LCFI2:
+ 206              		.cfi_restore_state
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 207              		.loc 1 72 27 is_stmt 1 view .LVU47
+ 208              	.LBB7:
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 209              		.loc 1 72 27 view .LVU48
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 6
+
+
+ 210 0080 0023     		movs	r3, #0
+ 211 0082 0693     		str	r3, [sp, #24]
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 212              		.loc 1 72 27 view .LVU49
+ 213 0084 184B     		ldr	r3, .L17
+ 214 0086 1A6C     		ldr	r2, [r3, #64]
+ 215 0088 42F40032 		orr	r2, r2, #131072
+ 216 008c 1A64     		str	r2, [r3, #64]
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 217              		.loc 1 72 27 view .LVU50
+ 218 008e 1B6C     		ldr	r3, [r3, #64]
+ 219 0090 03F40033 		and	r3, r3, #131072
+ 220 0094 0693     		str	r3, [sp, #24]
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 221              		.loc 1 72 27 view .LVU51
+ 222 0096 069B     		ldr	r3, [sp, #24]
+ 223              	.LBE7:
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 224              		.loc 1 72 27 view .LVU52
+  72:bsp/uart/drvp_uart.c ****         case DRVP_UART_1: __HAL_RCC_USART2_CLK_ENABLE(); break;
+ 225              		.loc 1 72 58 view .LVU53
+ 226 0098 F0E7     		b	.L7
+ 227              	.L12:
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 228              		.loc 1 73 27 view .LVU54
+ 229              	.LBB8:
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 230              		.loc 1 73 27 view .LVU55
+ 231 009a 0023     		movs	r3, #0
+ 232 009c 0793     		str	r3, [sp, #28]
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 233              		.loc 1 73 27 view .LVU56
+ 234 009e 124B     		ldr	r3, .L17
+ 235 00a0 1A6C     		ldr	r2, [r3, #64]
+ 236 00a2 42F48022 		orr	r2, r2, #262144
+ 237 00a6 1A64     		str	r2, [r3, #64]
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 238              		.loc 1 73 27 view .LVU57
+ 239 00a8 1B6C     		ldr	r3, [r3, #64]
+ 240 00aa 03F48023 		and	r3, r3, #262144
+ 241 00ae 0793     		str	r3, [sp, #28]
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 242              		.loc 1 73 27 view .LVU58
+ 243 00b0 079B     		ldr	r3, [sp, #28]
+ 244              	.LBE8:
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 245              		.loc 1 73 27 view .LVU59
+  73:bsp/uart/drvp_uart.c ****         case DRVP_UART_3: __HAL_RCC_UART4_CLK_ENABLE();  break;
+ 246              		.loc 1 73 58 view .LVU60
+ 247 00b2 E3E7     		b	.L7
+ 248              	.L11:
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 249              		.loc 1 74 27 view .LVU61
+ 250              	.LBB9:
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 251              		.loc 1 74 27 view .LVU62
+ 252 00b4 0023     		movs	r3, #0
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 7
+
+
+ 253 00b6 0893     		str	r3, [sp, #32]
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 254              		.loc 1 74 27 view .LVU63
+ 255 00b8 0B4B     		ldr	r3, .L17
+ 256 00ba 1A6C     		ldr	r2, [r3, #64]
+ 257 00bc 42F40022 		orr	r2, r2, #524288
+ 258 00c0 1A64     		str	r2, [r3, #64]
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 259              		.loc 1 74 27 view .LVU64
+ 260 00c2 1B6C     		ldr	r3, [r3, #64]
+ 261 00c4 03F40023 		and	r3, r3, #524288
+ 262 00c8 0893     		str	r3, [sp, #32]
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 263              		.loc 1 74 27 view .LVU65
+ 264 00ca 089B     		ldr	r3, [sp, #32]
+ 265              	.LBE9:
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 266              		.loc 1 74 27 view .LVU66
+  74:bsp/uart/drvp_uart.c ****         case DRVP_UART_4: __HAL_RCC_UART5_CLK_ENABLE();  break;
+ 267              		.loc 1 74 58 view .LVU67
+ 268 00cc D6E7     		b	.L7
+ 269              	.L9:
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 270              		.loc 1 75 27 view .LVU68
+ 271              	.LBB10:
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 272              		.loc 1 75 27 view .LVU69
+ 273 00ce 0023     		movs	r3, #0
+ 274 00d0 0993     		str	r3, [sp, #36]
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 275              		.loc 1 75 27 view .LVU70
+ 276 00d2 054B     		ldr	r3, .L17
+ 277 00d4 1A6C     		ldr	r2, [r3, #64]
+ 278 00d6 42F48012 		orr	r2, r2, #1048576
+ 279 00da 1A64     		str	r2, [r3, #64]
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 280              		.loc 1 75 27 view .LVU71
+ 281 00dc 1B6C     		ldr	r3, [r3, #64]
+ 282 00de 03F48013 		and	r3, r3, #1048576
+ 283 00e2 0993     		str	r3, [sp, #36]
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 284              		.loc 1 75 27 view .LVU72
+ 285 00e4 099B     		ldr	r3, [sp, #36]
+ 286              	.LBE10:
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 287              		.loc 1 75 27 view .LVU73
+  75:bsp/uart/drvp_uart.c ****         default: break;
+ 288              		.loc 1 75 58 view .LVU74
+ 289              		.loc 1 78 1 is_stmt 0 view .LVU75
+ 290 00e6 C9E7     		b	.L7
+ 291              	.L18:
+ 292              		.align	2
+ 293              	.L17:
+ 294 00e8 00380240 		.word	1073887232
+ 295              		.cfi_endproc
+ 296              	.LFE136:
+ 298              		.section	.text.stm32_open,"ax",%progbits
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 8
+
+
+ 299              		.align	1
+ 300              		.syntax unified
+ 301              		.thumb
+ 302              		.thumb_func
+ 304              	stm32_open:
+ 305              	.LVL6:
+ 306              	.LFB138:
+  79:bsp/uart/drvp_uart.c **** 
+  80:bsp/uart/drvp_uart.c **** /* ------------------------------------------------------------------------- */
+  81:bsp/uart/drvp_uart.c **** static int stm32_init(int index, uint32_t baudrate)
+  82:bsp/uart/drvp_uart.c **** {
+  83:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+  84:bsp/uart/drvp_uart.c ****     if (hw == NULL) {
+  85:bsp/uart/drvp_uart.c ****         return UART_ERR_INVALID;
+  86:bsp/uart/drvp_uart.c ****     }
+  87:bsp/uart/drvp_uart.c ****     UART_HandleTypeDef *h = hw->huart;
+  88:bsp/uart/drvp_uart.c **** 
+  89:bsp/uart/drvp_uart.c ****     enable_periph_clocks(index);
+  90:bsp/uart/drvp_uart.c **** 
+  91:bsp/uart/drvp_uart.c ****     /* 配置 TX / RX 引脚为复用推挽 */
+  92:bsp/uart/drvp_uart.c ****     GPIO_InitTypeDef gi;
+  93:bsp/uart/drvp_uart.c ****     gi.Mode      = GPIO_MODE_AF_PP;
+  94:bsp/uart/drvp_uart.c ****     gi.Pull      = GPIO_PULLUP;
+  95:bsp/uart/drvp_uart.c ****     gi.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+  96:bsp/uart/drvp_uart.c **** 
+  97:bsp/uart/drvp_uart.c ****     gi.Alternate = hw->tx_af;
+  98:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->tx_pin;
+  99:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->tx_port, &gi);
+ 100:bsp/uart/drvp_uart.c **** 
+ 101:bsp/uart/drvp_uart.c ****     gi.Alternate = hw->rx_af;
+ 102:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->rx_pin;
+ 103:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->rx_port, &gi);
+ 104:bsp/uart/drvp_uart.c **** 
+ 105:bsp/uart/drvp_uart.c ****     /* 配置串口参数：8N1 */
+ 106:bsp/uart/drvp_uart.c ****     h->Instance          = hw->instance;
+ 107:bsp/uart/drvp_uart.c ****     h->Init.BaudRate     = baudrate;
+ 108:bsp/uart/drvp_uart.c ****     h->Init.WordLength   = UART_WORDLENGTH_8B;
+ 109:bsp/uart/drvp_uart.c ****     h->Init.StopBits     = UART_STOPBITS_1;
+ 110:bsp/uart/drvp_uart.c ****     h->Init.Parity       = UART_PARITY_NONE;
+ 111:bsp/uart/drvp_uart.c ****     h->Init.Mode         = UART_MODE_TX_RX;
+ 112:bsp/uart/drvp_uart.c ****     h->Init.HwFlowCtl    = UART_HWCONTROL_NONE;
+ 113:bsp/uart/drvp_uart.c ****     h->Init.OverSampling = UART_OVERSAMPLING_16;
+ 114:bsp/uart/drvp_uart.c ****     if (HAL_UART_Init(h) != HAL_OK) {
+ 115:bsp/uart/drvp_uart.c ****         return UART_ERR_NOSUPPORT;
+ 116:bsp/uart/drvp_uart.c ****     }
+ 117:bsp/uart/drvp_uart.c **** 
+ 118:bsp/uart/drvp_uart.c ****     /* 打开接收数据寄存器非空中断 + NVIC */
+ 119:bsp/uart/drvp_uart.c ****     __HAL_UART_ENABLE_IT(h, UART_IT_RXNE);
+ 120:bsp/uart/drvp_uart.c ****     HAL_NVIC_SetPriority(hw->irqn, 5, 0);
+ 121:bsp/uart/drvp_uart.c ****     HAL_NVIC_EnableIRQ(hw->irqn);
+ 122:bsp/uart/drvp_uart.c **** 
+ 123:bsp/uart/drvp_uart.c ****     g_rx_cb[index] = uart_rx_none;   /* 兜底，避免未装回调时崩溃 */
+ 124:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 125:bsp/uart/drvp_uart.c **** }
+ 126:bsp/uart/drvp_uart.c **** 
+ 127:bsp/uart/drvp_uart.c **** static int stm32_open(int index)
+ 128:bsp/uart/drvp_uart.c **** {
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 9
+
+
+ 307              		.loc 1 128 1 is_stmt 1 view -0
+ 308              		.cfi_startproc
+ 309              		@ args = 0, pretend = 0, frame = 0
+ 310              		@ frame_needed = 0, uses_anonymous_args = 0
+ 311              		.loc 1 128 1 is_stmt 0 view .LVU77
+ 312 0000 08B5     		push	{r3, lr}
+ 313              	.LCFI3:
+ 314              		.cfi_def_cfa_offset 8
+ 315              		.cfi_offset 3, -8
+ 316              		.cfi_offset 14, -4
+ 129:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 317              		.loc 1 129 5 is_stmt 1 view .LVU78
+ 318              		.loc 1 129 27 is_stmt 0 view .LVU79
+ 319 0002 FFF7FEFF 		bl	get_uart
+ 320              	.LVL7:
+ 130:bsp/uart/drvp_uart.c ****     if (hw == NULL) return UART_ERR_INVALID;
+ 321              		.loc 1 130 5 is_stmt 1 view .LVU80
+ 322              		.loc 1 130 8 is_stmt 0 view .LVU81
+ 323 0006 38B1     		cbz	r0, .L21
+ 131:bsp/uart/drvp_uart.c ****     __HAL_UART_ENABLE(hw->huart);
+ 324              		.loc 1 131 5 is_stmt 1 view .LVU82
+ 325 0008 0368     		ldr	r3, [r0]
+ 326 000a 1A68     		ldr	r2, [r3]
+ 327 000c D368     		ldr	r3, [r2, #12]
+ 328 000e 43F40053 		orr	r3, r3, #8192
+ 329 0012 D360     		str	r3, [r2, #12]
+ 132:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 330              		.loc 1 132 5 view .LVU83
+ 331              		.loc 1 132 12 is_stmt 0 view .LVU84
+ 332 0014 0020     		movs	r0, #0
+ 333              	.LVL8:
+ 334              	.L19:
+ 133:bsp/uart/drvp_uart.c **** }
+ 335              		.loc 1 133 1 view .LVU85
+ 336 0016 08BD     		pop	{r3, pc}
+ 337              	.LVL9:
+ 338              	.L21:
+ 130:bsp/uart/drvp_uart.c ****     __HAL_UART_ENABLE(hw->huart);
+ 339              		.loc 1 130 28 discriminator 1 view .LVU86
+ 340 0018 4FF0FF30 		mov	r0, #-1
+ 341              	.LVL10:
+ 130:bsp/uart/drvp_uart.c ****     __HAL_UART_ENABLE(hw->huart);
+ 342              		.loc 1 130 28 discriminator 1 view .LVU87
+ 343 001c FBE7     		b	.L19
+ 344              		.cfi_endproc
+ 345              	.LFE138:
+ 347              		.section	.text.stm32_close,"ax",%progbits
+ 348              		.align	1
+ 349              		.syntax unified
+ 350              		.thumb
+ 351              		.thumb_func
+ 353              	stm32_close:
+ 354              	.LVL11:
+ 355              	.LFB139:
+ 134:bsp/uart/drvp_uart.c **** 
+ 135:bsp/uart/drvp_uart.c **** static int stm32_close(int index)
+ 136:bsp/uart/drvp_uart.c **** {
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 10
+
+
+ 356              		.loc 1 136 1 is_stmt 1 view -0
+ 357              		.cfi_startproc
+ 358              		@ args = 0, pretend = 0, frame = 0
+ 359              		@ frame_needed = 0, uses_anonymous_args = 0
+ 360              		.loc 1 136 1 is_stmt 0 view .LVU89
+ 361 0000 08B5     		push	{r3, lr}
+ 362              	.LCFI4:
+ 363              		.cfi_def_cfa_offset 8
+ 364              		.cfi_offset 3, -8
+ 365              		.cfi_offset 14, -4
+ 137:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 366              		.loc 1 137 5 is_stmt 1 view .LVU90
+ 367              		.loc 1 137 27 is_stmt 0 view .LVU91
+ 368 0002 FFF7FEFF 		bl	get_uart
+ 369              	.LVL12:
+ 138:bsp/uart/drvp_uart.c ****     if (hw == NULL) return UART_ERR_INVALID;
+ 370              		.loc 1 138 5 is_stmt 1 view .LVU92
+ 371              		.loc 1 138 8 is_stmt 0 view .LVU93
+ 372 0006 38B1     		cbz	r0, .L25
+ 139:bsp/uart/drvp_uart.c ****     __HAL_UART_DISABLE(hw->huart);
+ 373              		.loc 1 139 5 is_stmt 1 view .LVU94
+ 374 0008 0368     		ldr	r3, [r0]
+ 375 000a 1A68     		ldr	r2, [r3]
+ 376 000c D368     		ldr	r3, [r2, #12]
+ 377 000e 23F40053 		bic	r3, r3, #8192
+ 378 0012 D360     		str	r3, [r2, #12]
+ 140:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 379              		.loc 1 140 5 view .LVU95
+ 380              		.loc 1 140 12 is_stmt 0 view .LVU96
+ 381 0014 0020     		movs	r0, #0
+ 382              	.LVL13:
+ 383              	.L23:
+ 141:bsp/uart/drvp_uart.c **** }
+ 384              		.loc 1 141 1 view .LVU97
+ 385 0016 08BD     		pop	{r3, pc}
+ 386              	.LVL14:
+ 387              	.L25:
+ 138:bsp/uart/drvp_uart.c ****     __HAL_UART_DISABLE(hw->huart);
+ 388              		.loc 1 138 28 discriminator 1 view .LVU98
+ 389 0018 4FF0FF30 		mov	r0, #-1
+ 390              	.LVL15:
+ 138:bsp/uart/drvp_uart.c ****     __HAL_UART_DISABLE(hw->huart);
+ 391              		.loc 1 138 28 discriminator 1 view .LVU99
+ 392 001c FBE7     		b	.L23
+ 393              		.cfi_endproc
+ 394              	.LFE139:
+ 396              		.section	.text.stm32_write,"ax",%progbits
+ 397              		.align	1
+ 398              		.syntax unified
+ 399              		.thumb
+ 400              		.thumb_func
+ 402              	stm32_write:
+ 403              	.LVL16:
+ 404              	.LFB140:
+ 142:bsp/uart/drvp_uart.c **** 
+ 143:bsp/uart/drvp_uart.c **** static int stm32_write(int index, uint8_t dat)
+ 144:bsp/uart/drvp_uart.c **** {
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 11
+
+
+ 405              		.loc 1 144 1 is_stmt 1 view -0
+ 406              		.cfi_startproc
+ 407              		@ args = 0, pretend = 0, frame = 0
+ 408              		@ frame_needed = 0, uses_anonymous_args = 0
+ 409              		.loc 1 144 1 is_stmt 0 view .LVU101
+ 410 0000 10B5     		push	{r4, lr}
+ 411              	.LCFI5:
+ 412              		.cfi_def_cfa_offset 8
+ 413              		.cfi_offset 4, -8
+ 414              		.cfi_offset 14, -4
+ 415 0002 0C46     		mov	r4, r1
+ 145:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 416              		.loc 1 145 5 is_stmt 1 view .LVU102
+ 417              		.loc 1 145 27 is_stmt 0 view .LVU103
+ 418 0004 FFF7FEFF 		bl	get_uart
+ 419              	.LVL17:
+ 146:bsp/uart/drvp_uart.c ****     if (hw == NULL) return UART_ERR_INVALID;
+ 420              		.loc 1 146 5 is_stmt 1 view .LVU104
+ 421              		.loc 1 146 8 is_stmt 0 view .LVU105
+ 422 0008 40B1     		cbz	r0, .L30
+ 147:bsp/uart/drvp_uart.c ****     UART_HandleTypeDef *h = hw->huart;
+ 423              		.loc 1 147 5 is_stmt 1 view .LVU106
+ 424              		.loc 1 147 25 is_stmt 0 view .LVU107
+ 425 000a 0068     		ldr	r0, [r0]
+ 426              	.LVL18:
+ 148:bsp/uart/drvp_uart.c **** 
+ 149:bsp/uart/drvp_uart.c ****     /* 与教程一致：阻塞等待发送数据寄存器空，再写入 */
+ 150:bsp/uart/drvp_uart.c ****     while (__HAL_UART_GET_FLAG(h, UART_FLAG_TXE) == RESET) {
+ 427              		.loc 1 150 5 is_stmt 1 view .LVU108
+ 428              	.L29:
+ 151:bsp/uart/drvp_uart.c ****         ;
+ 429              		.loc 1 151 9 view .LVU109
+ 150:bsp/uart/drvp_uart.c ****         ;
+ 430              		.loc 1 150 50 discriminator 1 view .LVU110
+ 150:bsp/uart/drvp_uart.c ****         ;
+ 431              		.loc 1 150 12 is_stmt 0 discriminator 1 view .LVU111
+ 432 000c 0368     		ldr	r3, [r0]
+ 433 000e 1A68     		ldr	r2, [r3]
+ 150:bsp/uart/drvp_uart.c ****         ;
+ 434              		.loc 1 150 50 discriminator 1 view .LVU112
+ 435 0010 12F0800F 		tst	r2, #128
+ 436 0014 FAD0     		beq	.L29
+ 152:bsp/uart/drvp_uart.c ****     }
+ 153:bsp/uart/drvp_uart.c ****     h->Instance->DR = (uint8_t)dat;
+ 437              		.loc 1 153 5 is_stmt 1 view .LVU113
+ 438              		.loc 1 153 21 is_stmt 0 view .LVU114
+ 439 0016 5C60     		str	r4, [r3, #4]
+ 154:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 440              		.loc 1 154 5 is_stmt 1 view .LVU115
+ 441              		.loc 1 154 12 is_stmt 0 view .LVU116
+ 442 0018 0020     		movs	r0, #0
+ 443              	.LVL19:
+ 444              	.L27:
+ 155:bsp/uart/drvp_uart.c **** }
+ 445              		.loc 1 155 1 view .LVU117
+ 446 001a 10BD     		pop	{r4, pc}
+ 447              	.LVL20:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 12
+
+
+ 448              	.L30:
+ 146:bsp/uart/drvp_uart.c ****     UART_HandleTypeDef *h = hw->huart;
+ 449              		.loc 1 146 28 discriminator 1 view .LVU118
+ 450 001c 4FF0FF30 		mov	r0, #-1
+ 451              	.LVL21:
+ 146:bsp/uart/drvp_uart.c ****     UART_HandleTypeDef *h = hw->huart;
+ 452              		.loc 1 146 28 discriminator 1 view .LVU119
+ 453 0020 FBE7     		b	.L27
+ 454              		.cfi_endproc
+ 455              	.LFE140:
+ 457              		.section	.text.stm32_set_rx_callback,"ax",%progbits
+ 458              		.align	1
+ 459              		.syntax unified
+ 460              		.thumb
+ 461              		.thumb_func
+ 463              	stm32_set_rx_callback:
+ 464              	.LVL22:
+ 465              	.LFB141:
+ 156:bsp/uart/drvp_uart.c **** 
+ 157:bsp/uart/drvp_uart.c **** static int stm32_set_rx_callback(int index, drvp_uart_rx_cb_t cb)
+ 158:bsp/uart/drvp_uart.c **** {
+ 466              		.loc 1 158 1 is_stmt 1 view -0
+ 467              		.cfi_startproc
+ 468              		@ args = 0, pretend = 0, frame = 0
+ 469              		@ frame_needed = 0, uses_anonymous_args = 0
+ 470              		@ link register save eliminated.
+ 159:bsp/uart/drvp_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) return UART_ERR_INVALID;
+ 471              		.loc 1 159 5 view .LVU121
+ 472              		.loc 1 159 8 is_stmt 0 view .LVU122
+ 473 0000 0428     		cmp	r0, #4
+ 474 0002 07D8     		bhi	.L35
+ 160:bsp/uart/drvp_uart.c ****     g_rx_cb[index] = (cb != NULL) ? cb : uart_rx_none;
+ 475              		.loc 1 160 5 is_stmt 1 view .LVU123
+ 476              		.loc 1 160 40 is_stmt 0 view .LVU124
+ 477 0004 21B1     		cbz	r1, .L37
+ 478              	.LVL23:
+ 479              	.L34:
+ 480              		.loc 1 160 20 discriminator 4 view .LVU125
+ 481 0006 054B     		ldr	r3, .L38
+ 482 0008 43F82010 		str	r1, [r3, r0, lsl #2]
+ 161:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 483              		.loc 1 161 5 is_stmt 1 view .LVU126
+ 484              		.loc 1 161 12 is_stmt 0 view .LVU127
+ 485 000c 0020     		movs	r0, #0
+ 486              	.LVL24:
+ 487              		.loc 1 161 12 view .LVU128
+ 488 000e 7047     		bx	lr
+ 489              	.LVL25:
+ 490              	.L37:
+ 160:bsp/uart/drvp_uart.c ****     g_rx_cb[index] = (cb != NULL) ? cb : uart_rx_none;
+ 491              		.loc 1 160 40 discriminator 2 view .LVU129
+ 492 0010 0349     		ldr	r1, .L38+4
+ 493              	.LVL26:
+ 160:bsp/uart/drvp_uart.c ****     g_rx_cb[index] = (cb != NULL) ? cb : uart_rx_none;
+ 494              		.loc 1 160 40 discriminator 2 view .LVU130
+ 495 0012 F8E7     		b	.L34
+ 496              	.LVL27:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 13
+
+
+ 497              	.L35:
+ 159:bsp/uart/drvp_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) return UART_ERR_INVALID;
+ 498              		.loc 1 159 53 discriminator 1 view .LVU131
+ 499 0014 4FF0FF30 		mov	r0, #-1
+ 500              	.LVL28:
+ 162:bsp/uart/drvp_uart.c **** }
+ 501              		.loc 1 162 1 view .LVU132
+ 502 0018 7047     		bx	lr
+ 503              	.L39:
+ 504 001a 00BF     		.align	2
+ 505              	.L38:
+ 506 001c 00000000 		.word	g_rx_cb
+ 507 0020 00000000 		.word	uart_rx_none
+ 508              		.cfi_endproc
+ 509              	.LFE141:
+ 511              		.section	.text.uart_irq_dispatch,"ax",%progbits
+ 512              		.align	1
+ 513              		.syntax unified
+ 514              		.thumb
+ 515              		.thumb_func
+ 517              	uart_irq_dispatch:
+ 518              	.LVL29:
+ 519              	.LFB143:
+ 163:bsp/uart/drvp_uart.c **** 
+ 164:bsp/uart/drvp_uart.c **** static int stm32_irq_enable(int index, drvp_uart_enable_t enable)
+ 165:bsp/uart/drvp_uart.c **** {
+ 166:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 167:bsp/uart/drvp_uart.c ****     if (hw == NULL) return UART_ERR_INVALID;
+ 168:bsp/uart/drvp_uart.c ****     if (enable == DRVP_UART_ENABLE) {
+ 169:bsp/uart/drvp_uart.c ****         HAL_NVIC_EnableIRQ(hw->irqn);
+ 170:bsp/uart/drvp_uart.c ****     } else {
+ 171:bsp/uart/drvp_uart.c ****         HAL_NVIC_DisableIRQ(hw->irqn);
+ 172:bsp/uart/drvp_uart.c ****     }
+ 173:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 174:bsp/uart/drvp_uart.c **** }
+ 175:bsp/uart/drvp_uart.c **** 
+ 176:bsp/uart/drvp_uart.c **** /* -------------------------------------------------------------------------
+ 177:bsp/uart/drvp_uart.c ****  * 中断分发：所有串口 ISR 共用，按 index 取数据并上抛回调。
+ 178:bsp/uart/drvp_uart.c ****  * RXNE 置位时读 DR（自动清 RXNE）；若有 ORE 溢出，按“读 SR 再读 DR”清除�
+ 179:bsp/uart/drvp_uart.c ****  * ----------------------------------------------------------------------- */
+ 180:bsp/uart/drvp_uart.c **** static void uart_irq_dispatch(int index)
+ 181:bsp/uart/drvp_uart.c **** {
+ 520              		.loc 1 181 1 is_stmt 1 view -0
+ 521              		.cfi_startproc
+ 522              		@ args = 0, pretend = 0, frame = 0
+ 523              		@ frame_needed = 0, uses_anonymous_args = 0
+ 524              		.loc 1 181 1 is_stmt 0 view .LVU134
+ 525 0000 10B5     		push	{r4, lr}
+ 526              	.LCFI6:
+ 527              		.cfi_def_cfa_offset 8
+ 528              		.cfi_offset 4, -8
+ 529              		.cfi_offset 14, -4
+ 530 0002 0446     		mov	r4, r0
+ 182:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 531              		.loc 1 182 5 is_stmt 1 view .LVU135
+ 532              		.loc 1 182 27 is_stmt 0 view .LVU136
+ 533 0004 FFF7FEFF 		bl	get_uart
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 14
+
+
+ 534              	.LVL30:
+ 183:bsp/uart/drvp_uart.c ****     if (hw == NULL) return;
+ 535              		.loc 1 183 5 is_stmt 1 view .LVU137
+ 536              		.loc 1 183 8 is_stmt 0 view .LVU138
+ 537 0008 A8B1     		cbz	r0, .L40
+ 184:bsp/uart/drvp_uart.c ****     UART_HandleTypeDef *h = hw->huart;
+ 538              		.loc 1 184 5 is_stmt 1 view .LVU139
+ 539              		.loc 1 184 25 is_stmt 0 view .LVU140
+ 540 000a 0368     		ldr	r3, [r0]
+ 541              	.LVL31:
+ 185:bsp/uart/drvp_uart.c **** 
+ 186:bsp/uart/drvp_uart.c ****     if (__HAL_UART_GET_FLAG(h, UART_FLAG_ORE) != RESET ||
+ 542              		.loc 1 186 5 is_stmt 1 view .LVU141
+ 543              		.loc 1 186 9 is_stmt 0 view .LVU142
+ 544 000c 1B68     		ldr	r3, [r3]
+ 545              	.LVL32:
+ 546              		.loc 1 186 9 view .LVU143
+ 547 000e 1A68     		ldr	r2, [r3]
+ 548              		.loc 1 186 8 view .LVU144
+ 549 0010 12F0080F 		tst	r2, #8
+ 550 0014 03D1     		bne	.L42
+ 187:bsp/uart/drvp_uart.c ****         __HAL_UART_GET_FLAG(h, UART_FLAG_RXNE) != RESET) {
+ 551              		.loc 1 187 9 view .LVU145
+ 552 0016 1A68     		ldr	r2, [r3]
+ 186:bsp/uart/drvp_uart.c ****         __HAL_UART_GET_FLAG(h, UART_FLAG_RXNE) != RESET) {
+ 553              		.loc 1 186 56 discriminator 1 view .LVU146
+ 554 0018 12F0200F 		tst	r2, #32
+ 555 001c 0BD0     		beq	.L40
+ 556              	.L42:
+ 188:bsp/uart/drvp_uart.c ****         (void)h->Instance->SR;                      /* 先读 SR */
+ 557              		.loc 1 188 9 is_stmt 1 view .LVU147
+ 558 001e 1A68     		ldr	r2, [r3]
+ 189:bsp/uart/drvp_uart.c ****         if (__HAL_UART_GET_FLAG(h, UART_FLAG_RXNE) != RESET) {
+ 559              		.loc 1 189 9 view .LVU148
+ 560              		.loc 1 189 13 is_stmt 0 view .LVU149
+ 561 0020 1A68     		ldr	r2, [r3]
+ 562              		.loc 1 189 12 view .LVU150
+ 563 0022 12F0200F 		tst	r2, #32
+ 564 0026 07D0     		beq	.L43
+ 565              	.LBB11:
+ 190:bsp/uart/drvp_uart.c ****             uint8_t b = (uint8_t)(h->Instance->DR); /* 读 DR 清 RXNE / ORE */
+ 566              		.loc 1 190 13 is_stmt 1 view .LVU151
+ 567              		.loc 1 190 46 is_stmt 0 view .LVU152
+ 568 0028 5968     		ldr	r1, [r3, #4]
+ 569              	.LVL33:
+ 191:bsp/uart/drvp_uart.c ****             g_rx_cb[index](index, b);
+ 570              		.loc 1 191 13 is_stmt 1 view .LVU153
+ 571              		.loc 1 191 20 is_stmt 0 view .LVU154
+ 572 002a 044B     		ldr	r3, .L45
+ 573 002c 53F82430 		ldr	r3, [r3, r4, lsl #2]
+ 574              		.loc 1 191 13 view .LVU155
+ 575 0030 C9B2     		uxtb	r1, r1
+ 576              		.loc 1 191 13 view .LVU156
+ 577 0032 2046     		mov	r0, r4
+ 578              	.LVL34:
+ 579              		.loc 1 191 13 view .LVU157
+ 580 0034 9847     		blx	r3
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 15
+
+
+ 581              	.LVL35:
+ 582              	.L40:
+ 583              		.loc 1 191 13 view .LVU158
+ 584              	.LBE11:
+ 192:bsp/uart/drvp_uart.c ****         } else {
+ 193:bsp/uart/drvp_uart.c ****             (void)h->Instance->DR;                  /* 仅清 ORE */
+ 194:bsp/uart/drvp_uart.c ****         }
+ 195:bsp/uart/drvp_uart.c ****     }
+ 196:bsp/uart/drvp_uart.c **** }
+ 585              		.loc 1 196 1 view .LVU159
+ 586 0036 10BD     		pop	{r4, pc}
+ 587              	.LVL36:
+ 588              	.L43:
+ 193:bsp/uart/drvp_uart.c ****         }
+ 589              		.loc 1 193 13 is_stmt 1 view .LVU160
+ 590 0038 5B68     		ldr	r3, [r3, #4]
+ 591 003a FCE7     		b	.L40
+ 592              	.L46:
+ 593              		.align	2
+ 594              	.L45:
+ 595 003c 00000000 		.word	g_rx_cb
+ 596              		.cfi_endproc
+ 597              	.LFE143:
+ 599              		.section	.text.stm32_irq_enable,"ax",%progbits
+ 600              		.align	1
+ 601              		.syntax unified
+ 602              		.thumb
+ 603              		.thumb_func
+ 605              	stm32_irq_enable:
+ 606              	.LVL37:
+ 607              	.LFB142:
+ 165:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 608              		.loc 1 165 1 view -0
+ 609              		.cfi_startproc
+ 610              		@ args = 0, pretend = 0, frame = 0
+ 611              		@ frame_needed = 0, uses_anonymous_args = 0
+ 165:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 612              		.loc 1 165 1 is_stmt 0 view .LVU162
+ 613 0000 10B5     		push	{r4, lr}
+ 614              	.LCFI7:
+ 615              		.cfi_def_cfa_offset 8
+ 616              		.cfi_offset 4, -8
+ 617              		.cfi_offset 14, -4
+ 618 0002 0C46     		mov	r4, r1
+ 166:bsp/uart/drvp_uart.c ****     if (hw == NULL) return UART_ERR_INVALID;
+ 619              		.loc 1 166 5 is_stmt 1 view .LVU163
+ 166:bsp/uart/drvp_uart.c ****     if (hw == NULL) return UART_ERR_INVALID;
+ 620              		.loc 1 166 27 is_stmt 0 view .LVU164
+ 621 0004 FFF7FEFF 		bl	get_uart
+ 622              	.LVL38:
+ 167:bsp/uart/drvp_uart.c ****     if (enable == DRVP_UART_ENABLE) {
+ 623              		.loc 1 167 5 is_stmt 1 view .LVU165
+ 167:bsp/uart/drvp_uart.c ****     if (enable == DRVP_UART_ENABLE) {
+ 624              		.loc 1 167 8 is_stmt 0 view .LVU166
+ 625 0008 68B1     		cbz	r0, .L50
+ 168:bsp/uart/drvp_uart.c ****         HAL_NVIC_EnableIRQ(hw->irqn);
+ 626              		.loc 1 168 5 is_stmt 1 view .LVU167
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 16
+
+
+ 168:bsp/uart/drvp_uart.c ****         HAL_NVIC_EnableIRQ(hw->irqn);
+ 627              		.loc 1 168 8 is_stmt 0 view .LVU168
+ 628 000a 012C     		cmp	r4, #1
+ 629 000c 05D0     		beq	.L52
+ 171:bsp/uart/drvp_uart.c ****     }
+ 630              		.loc 1 171 9 is_stmt 1 view .LVU169
+ 631 000e 90F90800 		ldrsb	r0, [r0, #8]
+ 632              	.LVL39:
+ 171:bsp/uart/drvp_uart.c ****     }
+ 633              		.loc 1 171 9 is_stmt 0 view .LVU170
+ 634 0012 FFF7FEFF 		bl	HAL_NVIC_DisableIRQ
+ 635              	.LVL40:
+ 173:bsp/uart/drvp_uart.c **** }
+ 636              		.loc 1 173 12 view .LVU171
+ 637 0016 0020     		movs	r0, #0
+ 638              	.L47:
+ 174:bsp/uart/drvp_uart.c **** 
+ 639              		.loc 1 174 1 view .LVU172
+ 640 0018 10BD     		pop	{r4, pc}
+ 641              	.LVL41:
+ 642              	.L52:
+ 169:bsp/uart/drvp_uart.c ****     } else {
+ 643              		.loc 1 169 9 is_stmt 1 view .LVU173
+ 644 001a 90F90800 		ldrsb	r0, [r0, #8]
+ 645              	.LVL42:
+ 169:bsp/uart/drvp_uart.c ****     } else {
+ 646              		.loc 1 169 9 is_stmt 0 view .LVU174
+ 647 001e FFF7FEFF 		bl	HAL_NVIC_EnableIRQ
+ 648              	.LVL43:
+ 173:bsp/uart/drvp_uart.c **** }
+ 649              		.loc 1 173 12 view .LVU175
+ 650 0022 0020     		movs	r0, #0
+ 651 0024 F8E7     		b	.L47
+ 652              	.LVL44:
+ 653              	.L50:
+ 167:bsp/uart/drvp_uart.c ****     if (enable == DRVP_UART_ENABLE) {
+ 654              		.loc 1 167 28 discriminator 1 view .LVU176
+ 655 0026 4FF0FF30 		mov	r0, #-1
+ 656              	.LVL45:
+ 167:bsp/uart/drvp_uart.c ****     if (enable == DRVP_UART_ENABLE) {
+ 657              		.loc 1 167 28 discriminator 1 view .LVU177
+ 658 002a F5E7     		b	.L47
+ 659              		.cfi_endproc
+ 660              	.LFE142:
+ 662              		.section	.text.stm32_init,"ax",%progbits
+ 663              		.align	1
+ 664              		.syntax unified
+ 665              		.thumb
+ 666              		.thumb_func
+ 668              	stm32_init:
+ 669              	.LVL46:
+ 670              	.LFB137:
+  82:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 671              		.loc 1 82 1 is_stmt 1 view -0
+ 672              		.cfi_startproc
+ 673              		@ args = 0, pretend = 0, frame = 24
+ 674              		@ frame_needed = 0, uses_anonymous_args = 0
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 17
+
+
+  82:bsp/uart/drvp_uart.c ****     const uart_hw_t *hw = get_uart(index);
+ 675              		.loc 1 82 1 is_stmt 0 view .LVU179
+ 676 0000 2DE9F041 		push	{r4, r5, r6, r7, r8, lr}
+ 677              	.LCFI8:
+ 678              		.cfi_def_cfa_offset 24
+ 679              		.cfi_offset 4, -24
+ 680              		.cfi_offset 5, -20
+ 681              		.cfi_offset 6, -16
+ 682              		.cfi_offset 7, -12
+ 683              		.cfi_offset 8, -8
+ 684              		.cfi_offset 14, -4
+ 685 0004 86B0     		sub	sp, sp, #24
+ 686              	.LCFI9:
+ 687              		.cfi_def_cfa_offset 48
+ 688 0006 0646     		mov	r6, r0
+ 689 0008 8846     		mov	r8, r1
+  83:bsp/uart/drvp_uart.c ****     if (hw == NULL) {
+ 690              		.loc 1 83 5 is_stmt 1 view .LVU180
+  83:bsp/uart/drvp_uart.c ****     if (hw == NULL) {
+ 691              		.loc 1 83 27 is_stmt 0 view .LVU181
+ 692 000a FFF7FEFF 		bl	get_uart
+ 693              	.LVL47:
+  84:bsp/uart/drvp_uart.c ****         return UART_ERR_INVALID;
+ 694              		.loc 1 84 5 is_stmt 1 view .LVU182
+  84:bsp/uart/drvp_uart.c ****         return UART_ERR_INVALID;
+ 695              		.loc 1 84 8 is_stmt 0 view .LVU183
+ 696 000e 0028     		cmp	r0, #0
+ 697 0010 42D0     		beq	.L55
+ 698 0012 0546     		mov	r5, r0
+  87:bsp/uart/drvp_uart.c **** 
+ 699              		.loc 1 87 5 is_stmt 1 view .LVU184
+  87:bsp/uart/drvp_uart.c **** 
+ 700              		.loc 1 87 25 is_stmt 0 view .LVU185
+ 701 0014 0468     		ldr	r4, [r0]
+ 702              	.LVL48:
+  89:bsp/uart/drvp_uart.c **** 
+ 703              		.loc 1 89 5 is_stmt 1 view .LVU186
+ 704 0016 3046     		mov	r0, r6
+ 705              	.LVL49:
+  89:bsp/uart/drvp_uart.c **** 
+ 706              		.loc 1 89 5 is_stmt 0 view .LVU187
+ 707 0018 FFF7FEFF 		bl	enable_periph_clocks
+ 708              	.LVL50:
+  92:bsp/uart/drvp_uart.c ****     gi.Mode      = GPIO_MODE_AF_PP;
+ 709              		.loc 1 92 5 is_stmt 1 view .LVU188
+  93:bsp/uart/drvp_uart.c ****     gi.Pull      = GPIO_PULLUP;
+ 710              		.loc 1 93 5 view .LVU189
+  93:bsp/uart/drvp_uart.c ****     gi.Pull      = GPIO_PULLUP;
+ 711              		.loc 1 93 18 is_stmt 0 view .LVU190
+ 712 001c 0223     		movs	r3, #2
+ 713 001e 0293     		str	r3, [sp, #8]
+  94:bsp/uart/drvp_uart.c ****     gi.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+ 714              		.loc 1 94 5 is_stmt 1 view .LVU191
+  94:bsp/uart/drvp_uart.c ****     gi.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+ 715              		.loc 1 94 18 is_stmt 0 view .LVU192
+ 716 0020 0123     		movs	r3, #1
+ 717 0022 0393     		str	r3, [sp, #12]
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 18
+
+
+  95:bsp/uart/drvp_uart.c **** 
+ 718              		.loc 1 95 5 is_stmt 1 view .LVU193
+  95:bsp/uart/drvp_uart.c **** 
+ 719              		.loc 1 95 18 is_stmt 0 view .LVU194
+ 720 0024 0323     		movs	r3, #3
+ 721 0026 0493     		str	r3, [sp, #16]
+  97:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->tx_pin;
+ 722              		.loc 1 97 5 is_stmt 1 view .LVU195
+  97:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->tx_pin;
+ 723              		.loc 1 97 22 is_stmt 0 view .LVU196
+ 724 0028 AB7C     		ldrb	r3, [r5, #18]	@ zero_extendqisi2
+  97:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->tx_pin;
+ 725              		.loc 1 97 18 view .LVU197
+ 726 002a 0593     		str	r3, [sp, #20]
+  98:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->tx_port, &gi);
+ 727              		.loc 1 98 5 is_stmt 1 view .LVU198
+  98:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->tx_port, &gi);
+ 728              		.loc 1 98 22 is_stmt 0 view .LVU199
+ 729 002c 2B8A     		ldrh	r3, [r5, #16]
+  98:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->tx_port, &gi);
+ 730              		.loc 1 98 18 view .LVU200
+ 731 002e 0193     		str	r3, [sp, #4]
+  99:bsp/uart/drvp_uart.c **** 
+ 732              		.loc 1 99 5 is_stmt 1 view .LVU201
+ 733 0030 01AF     		add	r7, sp, #4
+ 734 0032 3946     		mov	r1, r7
+ 735 0034 E868     		ldr	r0, [r5, #12]
+ 736 0036 FFF7FEFF 		bl	HAL_GPIO_Init
+ 737              	.LVL51:
+ 101:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->rx_pin;
+ 738              		.loc 1 101 5 view .LVU202
+ 101:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->rx_pin;
+ 739              		.loc 1 101 22 is_stmt 0 view .LVU203
+ 740 003a AB7E     		ldrb	r3, [r5, #26]	@ zero_extendqisi2
+ 101:bsp/uart/drvp_uart.c ****     gi.Pin       = hw->rx_pin;
+ 741              		.loc 1 101 18 view .LVU204
+ 742 003c 0593     		str	r3, [sp, #20]
+ 102:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->rx_port, &gi);
+ 743              		.loc 1 102 5 is_stmt 1 view .LVU205
+ 102:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->rx_port, &gi);
+ 744              		.loc 1 102 22 is_stmt 0 view .LVU206
+ 745 003e 2B8B     		ldrh	r3, [r5, #24]
+ 102:bsp/uart/drvp_uart.c ****     HAL_GPIO_Init(hw->rx_port, &gi);
+ 746              		.loc 1 102 18 view .LVU207
+ 747 0040 0193     		str	r3, [sp, #4]
+ 103:bsp/uart/drvp_uart.c **** 
+ 748              		.loc 1 103 5 is_stmt 1 view .LVU208
+ 749 0042 3946     		mov	r1, r7
+ 750 0044 6869     		ldr	r0, [r5, #20]
+ 751 0046 FFF7FEFF 		bl	HAL_GPIO_Init
+ 752              	.LVL52:
+ 106:bsp/uart/drvp_uart.c ****     h->Init.BaudRate     = baudrate;
+ 753              		.loc 1 106 5 view .LVU209
+ 106:bsp/uart/drvp_uart.c ****     h->Init.BaudRate     = baudrate;
+ 754              		.loc 1 106 30 is_stmt 0 view .LVU210
+ 755 004a 6B68     		ldr	r3, [r5, #4]
+ 106:bsp/uart/drvp_uart.c ****     h->Init.BaudRate     = baudrate;
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 19
+
+
+ 756              		.loc 1 106 26 view .LVU211
+ 757 004c 2360     		str	r3, [r4]
+ 107:bsp/uart/drvp_uart.c ****     h->Init.WordLength   = UART_WORDLENGTH_8B;
+ 758              		.loc 1 107 5 is_stmt 1 view .LVU212
+ 107:bsp/uart/drvp_uart.c ****     h->Init.WordLength   = UART_WORDLENGTH_8B;
+ 759              		.loc 1 107 26 is_stmt 0 view .LVU213
+ 760 004e C4F80480 		str	r8, [r4, #4]
+ 108:bsp/uart/drvp_uart.c ****     h->Init.StopBits     = UART_STOPBITS_1;
+ 761              		.loc 1 108 5 is_stmt 1 view .LVU214
+ 108:bsp/uart/drvp_uart.c ****     h->Init.StopBits     = UART_STOPBITS_1;
+ 762              		.loc 1 108 26 is_stmt 0 view .LVU215
+ 763 0052 0023     		movs	r3, #0
+ 764 0054 A360     		str	r3, [r4, #8]
+ 109:bsp/uart/drvp_uart.c ****     h->Init.Parity       = UART_PARITY_NONE;
+ 765              		.loc 1 109 5 is_stmt 1 view .LVU216
+ 109:bsp/uart/drvp_uart.c ****     h->Init.Parity       = UART_PARITY_NONE;
+ 766              		.loc 1 109 26 is_stmt 0 view .LVU217
+ 767 0056 E360     		str	r3, [r4, #12]
+ 110:bsp/uart/drvp_uart.c ****     h->Init.Mode         = UART_MODE_TX_RX;
+ 768              		.loc 1 110 5 is_stmt 1 view .LVU218
+ 110:bsp/uart/drvp_uart.c ****     h->Init.Mode         = UART_MODE_TX_RX;
+ 769              		.loc 1 110 26 is_stmt 0 view .LVU219
+ 770 0058 2361     		str	r3, [r4, #16]
+ 111:bsp/uart/drvp_uart.c ****     h->Init.HwFlowCtl    = UART_HWCONTROL_NONE;
+ 771              		.loc 1 111 5 is_stmt 1 view .LVU220
+ 111:bsp/uart/drvp_uart.c ****     h->Init.HwFlowCtl    = UART_HWCONTROL_NONE;
+ 772              		.loc 1 111 26 is_stmt 0 view .LVU221
+ 773 005a 0C22     		movs	r2, #12
+ 774 005c 6261     		str	r2, [r4, #20]
+ 112:bsp/uart/drvp_uart.c ****     h->Init.OverSampling = UART_OVERSAMPLING_16;
+ 775              		.loc 1 112 5 is_stmt 1 view .LVU222
+ 112:bsp/uart/drvp_uart.c ****     h->Init.OverSampling = UART_OVERSAMPLING_16;
+ 776              		.loc 1 112 26 is_stmt 0 view .LVU223
+ 777 005e A361     		str	r3, [r4, #24]
+ 113:bsp/uart/drvp_uart.c ****     if (HAL_UART_Init(h) != HAL_OK) {
+ 778              		.loc 1 113 5 is_stmt 1 view .LVU224
+ 113:bsp/uart/drvp_uart.c ****     if (HAL_UART_Init(h) != HAL_OK) {
+ 779              		.loc 1 113 26 is_stmt 0 view .LVU225
+ 780 0060 E361     		str	r3, [r4, #28]
+ 114:bsp/uart/drvp_uart.c ****         return UART_ERR_NOSUPPORT;
+ 781              		.loc 1 114 5 is_stmt 1 view .LVU226
+ 114:bsp/uart/drvp_uart.c ****         return UART_ERR_NOSUPPORT;
+ 782              		.loc 1 114 9 is_stmt 0 view .LVU227
+ 783 0062 2046     		mov	r0, r4
+ 784 0064 FFF7FEFF 		bl	HAL_UART_Init
+ 785              	.LVL53:
+ 114:bsp/uart/drvp_uart.c ****         return UART_ERR_NOSUPPORT;
+ 786              		.loc 1 114 8 discriminator 1 view .LVU228
+ 787 0068 C8B9     		cbnz	r0, .L56
+ 119:bsp/uart/drvp_uart.c ****     HAL_NVIC_SetPriority(hw->irqn, 5, 0);
+ 788              		.loc 1 119 5 is_stmt 1 view .LVU229
+ 789 006a 2268     		ldr	r2, [r4]
+ 790 006c D368     		ldr	r3, [r2, #12]
+ 791 006e 43F02003 		orr	r3, r3, #32
+ 792 0072 D360     		str	r3, [r2, #12]
+ 120:bsp/uart/drvp_uart.c ****     HAL_NVIC_EnableIRQ(hw->irqn);
+ 793              		.loc 1 120 5 view .LVU230
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 20
+
+
+ 794 0074 0022     		movs	r2, #0
+ 795 0076 0521     		movs	r1, #5
+ 796 0078 95F90800 		ldrsb	r0, [r5, #8]
+ 797 007c FFF7FEFF 		bl	HAL_NVIC_SetPriority
+ 798              	.LVL54:
+ 121:bsp/uart/drvp_uart.c **** 
+ 799              		.loc 1 121 5 view .LVU231
+ 800 0080 95F90800 		ldrsb	r0, [r5, #8]
+ 801 0084 FFF7FEFF 		bl	HAL_NVIC_EnableIRQ
+ 802              	.LVL55:
+ 123:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 803              		.loc 1 123 5 view .LVU232
+ 123:bsp/uart/drvp_uart.c ****     return UART_OK;
+ 804              		.loc 1 123 20 is_stmt 0 view .LVU233
+ 805 0088 064B     		ldr	r3, .L58
+ 806 008a 074A     		ldr	r2, .L58+4
+ 807 008c 43F82620 		str	r2, [r3, r6, lsl #2]
+ 124:bsp/uart/drvp_uart.c **** }
+ 808              		.loc 1 124 5 is_stmt 1 view .LVU234
+ 124:bsp/uart/drvp_uart.c **** }
+ 809              		.loc 1 124 12 is_stmt 0 view .LVU235
+ 810 0090 0020     		movs	r0, #0
+ 811              	.LVL56:
+ 812              	.L53:
+ 125:bsp/uart/drvp_uart.c **** 
+ 813              		.loc 1 125 1 view .LVU236
+ 814 0092 06B0     		add	sp, sp, #24
+ 815              	.LCFI10:
+ 816              		.cfi_remember_state
+ 817              		.cfi_def_cfa_offset 24
+ 818              		@ sp needed
+ 819 0094 BDE8F081 		pop	{r4, r5, r6, r7, r8, pc}
+ 820              	.LVL57:
+ 821              	.L55:
+ 822              	.LCFI11:
+ 823              		.cfi_restore_state
+  85:bsp/uart/drvp_uart.c ****     }
+ 824              		.loc 1 85 16 view .LVU237
+ 825 0098 4FF0FF30 		mov	r0, #-1
+ 826              	.LVL58:
+  85:bsp/uart/drvp_uart.c ****     }
+ 827              		.loc 1 85 16 view .LVU238
+ 828 009c F9E7     		b	.L53
+ 829              	.LVL59:
+ 830              	.L56:
+ 115:bsp/uart/drvp_uart.c ****     }
+ 831              		.loc 1 115 16 view .LVU239
+ 832 009e 6FF00200 		mvn	r0, #2
+ 833 00a2 F6E7     		b	.L53
+ 834              	.L59:
+ 835              		.align	2
+ 836              	.L58:
+ 837 00a4 00000000 		.word	g_rx_cb
+ 838 00a8 00000000 		.word	uart_rx_none
+ 839              		.cfi_endproc
+ 840              	.LFE137:
+ 842              		.section	.text.USART1_IRQHandler,"ax",%progbits
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 21
+
+
+ 843              		.align	1
+ 844              		.global	USART1_IRQHandler
+ 845              		.syntax unified
+ 846              		.thumb
+ 847              		.thumb_func
+ 849              	USART1_IRQHandler:
+ 850              	.LFB144:
+ 197:bsp/uart/drvp_uart.c **** 
+ 198:bsp/uart/drvp_uart.c **** void USART1_IRQHandler(void) { uart_irq_dispatch(DRVP_UART_0); }
+ 851              		.loc 1 198 30 is_stmt 1 view -0
+ 852              		.cfi_startproc
+ 853              		@ args = 0, pretend = 0, frame = 0
+ 854              		@ frame_needed = 0, uses_anonymous_args = 0
+ 855 0000 08B5     		push	{r3, lr}
+ 856              	.LCFI12:
+ 857              		.cfi_def_cfa_offset 8
+ 858              		.cfi_offset 3, -8
+ 859              		.cfi_offset 14, -4
+ 860              		.loc 1 198 32 view .LVU241
+ 861 0002 0020     		movs	r0, #0
+ 862 0004 FFF7FEFF 		bl	uart_irq_dispatch
+ 863              	.LVL60:
+ 864              		.loc 1 198 64 is_stmt 0 view .LVU242
+ 865 0008 08BD     		pop	{r3, pc}
+ 866              		.cfi_endproc
+ 867              	.LFE144:
+ 869              		.section	.text.USART2_IRQHandler,"ax",%progbits
+ 870              		.align	1
+ 871              		.global	USART2_IRQHandler
+ 872              		.syntax unified
+ 873              		.thumb
+ 874              		.thumb_func
+ 876              	USART2_IRQHandler:
+ 877              	.LFB145:
+ 199:bsp/uart/drvp_uart.c **** void USART2_IRQHandler(void) { uart_irq_dispatch(DRVP_UART_1); }
+ 878              		.loc 1 199 30 is_stmt 1 view -0
+ 879              		.cfi_startproc
+ 880              		@ args = 0, pretend = 0, frame = 0
+ 881              		@ frame_needed = 0, uses_anonymous_args = 0
+ 882 0000 08B5     		push	{r3, lr}
+ 883              	.LCFI13:
+ 884              		.cfi_def_cfa_offset 8
+ 885              		.cfi_offset 3, -8
+ 886              		.cfi_offset 14, -4
+ 887              		.loc 1 199 32 view .LVU244
+ 888 0002 0120     		movs	r0, #1
+ 889 0004 FFF7FEFF 		bl	uart_irq_dispatch
+ 890              	.LVL61:
+ 891              		.loc 1 199 64 is_stmt 0 view .LVU245
+ 892 0008 08BD     		pop	{r3, pc}
+ 893              		.cfi_endproc
+ 894              	.LFE145:
+ 896              		.section	.text.USART3_IRQHandler,"ax",%progbits
+ 897              		.align	1
+ 898              		.global	USART3_IRQHandler
+ 899              		.syntax unified
+ 900              		.thumb
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 22
+
+
+ 901              		.thumb_func
+ 903              	USART3_IRQHandler:
+ 904              	.LFB146:
+ 200:bsp/uart/drvp_uart.c **** void USART3_IRQHandler(void) { uart_irq_dispatch(DRVP_UART_2); }
+ 905              		.loc 1 200 30 is_stmt 1 view -0
+ 906              		.cfi_startproc
+ 907              		@ args = 0, pretend = 0, frame = 0
+ 908              		@ frame_needed = 0, uses_anonymous_args = 0
+ 909 0000 08B5     		push	{r3, lr}
+ 910              	.LCFI14:
+ 911              		.cfi_def_cfa_offset 8
+ 912              		.cfi_offset 3, -8
+ 913              		.cfi_offset 14, -4
+ 914              		.loc 1 200 32 view .LVU247
+ 915 0002 0220     		movs	r0, #2
+ 916 0004 FFF7FEFF 		bl	uart_irq_dispatch
+ 917              	.LVL62:
+ 918              		.loc 1 200 64 is_stmt 0 view .LVU248
+ 919 0008 08BD     		pop	{r3, pc}
+ 920              		.cfi_endproc
+ 921              	.LFE146:
+ 923              		.section	.text.UART4_IRQHandler,"ax",%progbits
+ 924              		.align	1
+ 925              		.global	UART4_IRQHandler
+ 926              		.syntax unified
+ 927              		.thumb
+ 928              		.thumb_func
+ 930              	UART4_IRQHandler:
+ 931              	.LFB147:
+ 201:bsp/uart/drvp_uart.c **** void UART4_IRQHandler(void)  { uart_irq_dispatch(DRVP_UART_3); }
+ 932              		.loc 1 201 30 is_stmt 1 view -0
+ 933              		.cfi_startproc
+ 934              		@ args = 0, pretend = 0, frame = 0
+ 935              		@ frame_needed = 0, uses_anonymous_args = 0
+ 936 0000 08B5     		push	{r3, lr}
+ 937              	.LCFI15:
+ 938              		.cfi_def_cfa_offset 8
+ 939              		.cfi_offset 3, -8
+ 940              		.cfi_offset 14, -4
+ 941              		.loc 1 201 32 view .LVU250
+ 942 0002 0320     		movs	r0, #3
+ 943 0004 FFF7FEFF 		bl	uart_irq_dispatch
+ 944              	.LVL63:
+ 945              		.loc 1 201 64 is_stmt 0 view .LVU251
+ 946 0008 08BD     		pop	{r3, pc}
+ 947              		.cfi_endproc
+ 948              	.LFE147:
+ 950              		.section	.text.UART5_IRQHandler,"ax",%progbits
+ 951              		.align	1
+ 952              		.global	UART5_IRQHandler
+ 953              		.syntax unified
+ 954              		.thumb
+ 955              		.thumb_func
+ 957              	UART5_IRQHandler:
+ 958              	.LFB148:
+ 202:bsp/uart/drvp_uart.c **** void UART5_IRQHandler(void)  { uart_irq_dispatch(DRVP_UART_4); }
+ 959              		.loc 1 202 30 is_stmt 1 view -0
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 23
+
+
+ 960              		.cfi_startproc
+ 961              		@ args = 0, pretend = 0, frame = 0
+ 962              		@ frame_needed = 0, uses_anonymous_args = 0
+ 963 0000 08B5     		push	{r3, lr}
+ 964              	.LCFI16:
+ 965              		.cfi_def_cfa_offset 8
+ 966              		.cfi_offset 3, -8
+ 967              		.cfi_offset 14, -4
+ 968              		.loc 1 202 32 view .LVU253
+ 969 0002 0420     		movs	r0, #4
+ 970 0004 FFF7FEFF 		bl	uart_irq_dispatch
+ 971              	.LVL64:
+ 972              		.loc 1 202 64 is_stmt 0 view .LVU254
+ 973 0008 08BD     		pop	{r3, pc}
+ 974              		.cfi_endproc
+ 975              	.LFE148:
+ 977              		.global	drvp_uart
+ 978              		.section	.rodata.drvp_uart,"a"
+ 979              		.align	2
+ 982              	drvp_uart:
+ 983 0000 00000000 		.word	stm32_init
+ 984 0004 00000000 		.word	stm32_open
+ 985 0008 00000000 		.word	stm32_close
+ 986 000c 00000000 		.word	stm32_write
+ 987 0010 00000000 		.word	stm32_set_rx_callback
+ 988 0014 00000000 		.word	stm32_irq_enable
+ 989              		.section	.data.g_rx_cb,"aw"
+ 990              		.align	2
+ 993              	g_rx_cb:
+ 994 0000 00000000 		.word	uart_rx_none
+ 995 0004 00000000 		.word	uart_rx_none
+ 996 0008 00000000 		.word	uart_rx_none
+ 997 000c 00000000 		.word	uart_rx_none
+ 998 0010 00000000 		.word	uart_rx_none
+ 999              		.section	.rodata.g_uart_map,"a"
+ 1000              		.align	2
+ 1003              	g_uart_map:
+ 1004 0000 00000000 		.word	g_huart
+ 1005 0004 00100140 		.word	1073811456
+ 1006 0008 25       		.byte	37
+ 1007 0009 000000   		.space	3
+ 1008 000c 00000240 		.word	1073872896
+ 1009 0010 0002     		.short	512
+ 1010 0012 07       		.byte	7
+ 1011 0013 00       		.space	1
+ 1012 0014 00000240 		.word	1073872896
+ 1013 0018 0004     		.short	1024
+ 1014 001a 07       		.byte	7
+ 1015 001b 00       		.space	1
+ 1016 001c 48000000 		.word	g_huart+72
+ 1017 0020 00440040 		.word	1073759232
+ 1018 0024 26       		.byte	38
+ 1019 0025 000000   		.space	3
+ 1020 0028 00000240 		.word	1073872896
+ 1021 002c 0400     		.short	4
+ 1022 002e 07       		.byte	7
+ 1023 002f 00       		.space	1
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 24
+
+
+ 1024 0030 00000240 		.word	1073872896
+ 1025 0034 0800     		.short	8
+ 1026 0036 07       		.byte	7
+ 1027 0037 00       		.space	1
+ 1028 0038 90000000 		.word	g_huart+144
+ 1029 003c 00480040 		.word	1073760256
+ 1030 0040 27       		.byte	39
+ 1031 0041 000000   		.space	3
+ 1032 0044 00040240 		.word	1073873920
+ 1033 0048 0004     		.short	1024
+ 1034 004a 07       		.byte	7
+ 1035 004b 00       		.space	1
+ 1036 004c 00040240 		.word	1073873920
+ 1037 0050 0008     		.short	2048
+ 1038 0052 07       		.byte	7
+ 1039 0053 00       		.space	1
+ 1040 0054 D8000000 		.word	g_huart+216
+ 1041 0058 004C0040 		.word	1073761280
+ 1042 005c 34       		.byte	52
+ 1043 005d 000000   		.space	3
+ 1044 0060 00080240 		.word	1073874944
+ 1045 0064 0004     		.short	1024
+ 1046 0066 08       		.byte	8
+ 1047 0067 00       		.space	1
+ 1048 0068 00080240 		.word	1073874944
+ 1049 006c 0008     		.short	2048
+ 1050 006e 08       		.byte	8
+ 1051 006f 00       		.space	1
+ 1052 0070 20010000 		.word	g_huart+288
+ 1053 0074 00500040 		.word	1073762304
+ 1054 0078 35       		.byte	53
+ 1055 0079 000000   		.space	3
+ 1056 007c 00080240 		.word	1073874944
+ 1057 0080 0010     		.short	4096
+ 1058 0082 08       		.byte	8
+ 1059 0083 00       		.space	1
+ 1060 0084 000C0240 		.word	1073875968
+ 1061 0088 0400     		.short	4
+ 1062 008a 08       		.byte	8
+ 1063 008b 00       		.space	1
+ 1064              		.section	.bss.g_huart,"aw",%nobits
+ 1065              		.align	2
+ 1068              	g_huart:
+ 1069 0000 00000000 		.space	360
+ 1069      00000000 
+ 1069      00000000 
+ 1069      00000000 
+ 1069      00000000 
+ 1070              		.text
+ 1071              	.Letext0:
+ 1072              		.file 2 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ 1073              		.file 3 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ 1074              		.file 4 "bsp/uart/drvp_uart.h"
+ 1075              		.file 5 "Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h"
+ 1076              		.file 6 "Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f4xx.h"
+ 1077              		.file 7 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h"
+ 1078              		.file 8 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h"
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 25
+
+
+ 1079              		.file 9 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_dma.h"
+ 1080              		.file 10 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_uart.h"
+ 1081              		.file 11 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_cortex.h"
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s 			page 26
+
+
+DEFINED SYMBOLS
+                            *ABS*:00000000 drvp_uart.c
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:21     .text.get_uart:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:26     .text.get_uart:00000000 get_uart
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:56     .text.get_uart:00000014 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1003   .rodata.g_uart_map:00000000 g_uart_map
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:61     .text.uart_rx_none:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:66     .text.uart_rx_none:00000000 uart_rx_none
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:82     .text.enable_periph_clocks:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:87     .text.enable_periph_clocks:00000000 enable_periph_clocks
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:170    .text.enable_periph_clocks:0000005e $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:294    .text.enable_periph_clocks:000000e8 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:299    .text.stm32_open:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:304    .text.stm32_open:00000000 stm32_open
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:348    .text.stm32_close:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:353    .text.stm32_close:00000000 stm32_close
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:397    .text.stm32_write:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:402    .text.stm32_write:00000000 stm32_write
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:458    .text.stm32_set_rx_callback:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:463    .text.stm32_set_rx_callback:00000000 stm32_set_rx_callback
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:506    .text.stm32_set_rx_callback:0000001c $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:993    .data.g_rx_cb:00000000 g_rx_cb
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:512    .text.uart_irq_dispatch:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:517    .text.uart_irq_dispatch:00000000 uart_irq_dispatch
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:595    .text.uart_irq_dispatch:0000003c $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:600    .text.stm32_irq_enable:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:605    .text.stm32_irq_enable:00000000 stm32_irq_enable
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:663    .text.stm32_init:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:668    .text.stm32_init:00000000 stm32_init
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:837    .text.stm32_init:000000a4 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:843    .text.USART1_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:849    .text.USART1_IRQHandler:00000000 USART1_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:870    .text.USART2_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:876    .text.USART2_IRQHandler:00000000 USART2_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:897    .text.USART3_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:903    .text.USART3_IRQHandler:00000000 USART3_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:924    .text.UART4_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:930    .text.UART4_IRQHandler:00000000 UART4_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:951    .text.UART5_IRQHandler:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:957    .text.UART5_IRQHandler:00000000 UART5_IRQHandler
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:982    .rodata.drvp_uart:00000000 drvp_uart
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:979    .rodata.drvp_uart:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:990    .data.g_rx_cb:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1000   .rodata.g_uart_map:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1068   .bss.g_huart:00000000 g_huart
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:1065   .bss.g_huart:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:175    .text.enable_periph_clocks:00000063 $d
+C:\Users\Lenovo\AppData\Local\Temp\cc3VHJbb.s:175    .text.enable_periph_clocks:00000064 $t
+
+UNDEFINED SYMBOLS
+HAL_NVIC_DisableIRQ
+HAL_NVIC_EnableIRQ
+HAL_GPIO_Init
+HAL_UART_Init
+HAL_NVIC_SetPriority

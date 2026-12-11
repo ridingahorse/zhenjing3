@@ -1,0 +1,677 @@
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 1
+
+
+   1              		.cpu cortex-m4
+   2              		.arch armv7e-m
+   3              		.fpu fpv4-sp-d16
+   4              		.eabi_attribute 27, 1
+   5              		.eabi_attribute 28, 1
+   6              		.eabi_attribute 20, 1
+   7              		.eabi_attribute 21, 1
+   8              		.eabi_attribute 23, 3
+   9              		.eabi_attribute 24, 1
+  10              		.eabi_attribute 25, 1
+  11              		.eabi_attribute 26, 1
+  12              		.eabi_attribute 30, 1
+  13              		.eabi_attribute 34, 1
+  14              		.eabi_attribute 18, 4
+  15              		.file	"loopbuf.c"
+  16              		.text
+  17              	.Ltext0:
+  18              		.cfi_sections	.debug_frame
+  19              		.file 1 "lib/loopbuf/loopbuf.c"
+  20              		.section	.text.loopbuf_init,"ax",%progbits
+  21              		.align	1
+  22              		.global	loopbuf_init
+  23              		.syntax unified
+  24              		.thumb
+  25              		.thumb_func
+  27              	loopbuf_init:
+  28              	.LVL0:
+  29              	.LFB0:
+   1:lib/loopbuf/loopbuf.c **** /**
+   2:lib/loopbuf/loopbuf.c ****  * @file    loopbuf.c
+   3:lib/loopbuf/loopbuf.c ****  * @brief   环形缓冲区实现。
+   4:lib/loopbuf/loopbuf.c ****  *
+   5:lib/loopbuf/loopbuf.c ****  * 模型：单生产者(中断写) / 单消费者(主循环读)，无锁。
+   6:lib/loopbuf/loopbuf.c ****  *   - head 只由生产者写、消费者只读；
+   7:lib/loopbuf/loopbuf.c ****  *   - tail 只由消费者写、生产者只读；
+   8:lib/loopbuf/loopbuf.c ****  *   - 不再维护双方都写的 size 字段，count 由 (head - tail) 推导。
+   9:lib/loopbuf/loopbuf.c ****  *
+  10:lib/loopbuf/loopbuf.c ****  * 计数器单调递增不自回绕，数据下标用 head % capacity 取：
+  11:lib/loopbuf/loopbuf.c ****  *   - 空：head == tail
+  12:lib/loopbuf/loopbuf.c ****  *   - 满：head - tail == capacity
+  13:lib/loopbuf/loopbuf.c ****  *   无符号减法的回绕天然正确，只要在途数据量 < 2^32（嵌入式恒成立）。
+  14:lib/loopbuf/loopbuf.c ****  *
+  15:lib/loopbuf/loopbuf.c ****  * 注意：loopbuf_reset 会同时写 head 和 tail，违反"单写者"，
+  16:lib/loopbuf/loopbuf.c ****  *       必须在生产者不活跃时调用（如初始化阶段、或先关对应中断）。
+  17:lib/loopbuf/loopbuf.c ****  */
+  18:lib/loopbuf/loopbuf.c **** 
+  19:lib/loopbuf/loopbuf.c **** #include "loopbuf.h"
+  20:lib/loopbuf/loopbuf.c **** #include <stdlib.h>
+  21:lib/loopbuf/loopbuf.c **** #include <string.h>
+  22:lib/loopbuf/loopbuf.c **** 
+  23:lib/loopbuf/loopbuf.c **** struct loopbuf {
+  24:lib/loopbuf/loopbuf.c ****     uint8_t           *buf;       /* 数据区 */
+  25:lib/loopbuf/loopbuf.c ****     uint32_t           capacity;  /* 总容量（可存 capacity 字节） */
+  26:lib/loopbuf/loopbuf.c ****     volatile uint32_t  head;      /* 写入计数：生产者只写，消费者只读 */
+  27:lib/loopbuf/loopbuf.c ****     volatile uint32_t  tail;      /* 读出计数：消费者只写，生产者只读 */
+  28:lib/loopbuf/loopbuf.c **** };
+  29:lib/loopbuf/loopbuf.c **** 
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 2
+
+
+  30:lib/loopbuf/loopbuf.c **** loopbuf_t *loopbuf_init(uint32_t size)
+  31:lib/loopbuf/loopbuf.c **** {
+  30              		.loc 1 31 1 view -0
+  31              		.cfi_startproc
+  32              		@ args = 0, pretend = 0, frame = 0
+  33              		@ frame_needed = 0, uses_anonymous_args = 0
+  34              		.loc 1 31 1 is_stmt 0 view .LVU1
+  35 0000 70B5     		push	{r4, r5, r6, lr}
+  36              	.LCFI0:
+  37              		.cfi_def_cfa_offset 16
+  38              		.cfi_offset 4, -16
+  39              		.cfi_offset 5, -12
+  40              		.cfi_offset 6, -8
+  41              		.cfi_offset 14, -4
+  32:lib/loopbuf/loopbuf.c ****     if (size == 0) {
+  42              		.loc 1 32 5 is_stmt 1 view .LVU2
+  43              		.loc 1 32 8 is_stmt 0 view .LVU3
+  44 0002 B0B1     		cbz	r0, .L4
+  45 0004 0646     		mov	r6, r0
+  33:lib/loopbuf/loopbuf.c ****         return NULL;
+  34:lib/loopbuf/loopbuf.c ****     }
+  35:lib/loopbuf/loopbuf.c **** 
+  36:lib/loopbuf/loopbuf.c ****     loopbuf_t *lb = (loopbuf_t *)malloc(sizeof(loopbuf_t));
+  46              		.loc 1 36 5 is_stmt 1 view .LVU4
+  47              		.loc 1 36 34 is_stmt 0 view .LVU5
+  48 0006 1020     		movs	r0, #16
+  49              	.LVL1:
+  50              		.loc 1 36 34 view .LVU6
+  51 0008 FFF7FEFF 		bl	malloc
+  52              	.LVL2:
+  37:lib/loopbuf/loopbuf.c ****     if (lb == NULL) {
+  53              		.loc 1 37 5 is_stmt 1 view .LVU7
+  54              		.loc 1 37 8 is_stmt 0 view .LVU8
+  55 000c 0446     		mov	r4, r0
+  56 000e 48B1     		cbz	r0, .L1
+  38:lib/loopbuf/loopbuf.c ****         return NULL;
+  39:lib/loopbuf/loopbuf.c ****     }
+  40:lib/loopbuf/loopbuf.c **** 
+  41:lib/loopbuf/loopbuf.c ****     lb->buf = (uint8_t *)malloc(size);
+  57              		.loc 1 41 5 is_stmt 1 view .LVU9
+  58              		.loc 1 41 26 is_stmt 0 view .LVU10
+  59 0010 3046     		mov	r0, r6
+  60              	.LVL3:
+  61              		.loc 1 41 26 view .LVU11
+  62 0012 FFF7FEFF 		bl	malloc
+  63              	.LVL4:
+  64 0016 0546     		mov	r5, r0
+  65              		.loc 1 41 13 discriminator 1 view .LVU12
+  66 0018 2060     		str	r0, [r4]
+  42:lib/loopbuf/loopbuf.c ****     if (lb->buf == NULL) {
+  67              		.loc 1 42 5 is_stmt 1 view .LVU13
+  68              		.loc 1 42 8 is_stmt 0 view .LVU14
+  69 001a 28B1     		cbz	r0, .L6
+  43:lib/loopbuf/loopbuf.c ****         free(lb);
+  44:lib/loopbuf/loopbuf.c ****         return NULL;
+  45:lib/loopbuf/loopbuf.c ****     }
+  46:lib/loopbuf/loopbuf.c **** 
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 3
+
+
+  47:lib/loopbuf/loopbuf.c ****     lb->capacity = size;
+  70              		.loc 1 47 5 is_stmt 1 view .LVU15
+  71              		.loc 1 47 18 is_stmt 0 view .LVU16
+  72 001c 6660     		str	r6, [r4, #4]
+  48:lib/loopbuf/loopbuf.c ****     lb->head = 0;
+  73              		.loc 1 48 5 is_stmt 1 view .LVU17
+  74              		.loc 1 48 14 is_stmt 0 view .LVU18
+  75 001e 0023     		movs	r3, #0
+  76 0020 A360     		str	r3, [r4, #8]
+  49:lib/loopbuf/loopbuf.c ****     lb->tail = 0;
+  77              		.loc 1 49 5 is_stmt 1 view .LVU19
+  78              		.loc 1 49 14 is_stmt 0 view .LVU20
+  79 0022 E360     		str	r3, [r4, #12]
+  50:lib/loopbuf/loopbuf.c ****     return lb;
+  80              		.loc 1 50 5 is_stmt 1 view .LVU21
+  81              	.LVL5:
+  82              	.L1:
+  51:lib/loopbuf/loopbuf.c **** }
+  83              		.loc 1 51 1 is_stmt 0 view .LVU22
+  84 0024 2046     		mov	r0, r4
+  85 0026 70BD     		pop	{r4, r5, r6, pc}
+  86              	.LVL6:
+  87              	.L6:
+  43:lib/loopbuf/loopbuf.c ****         return NULL;
+  88              		.loc 1 43 9 is_stmt 1 view .LVU23
+  89 0028 2046     		mov	r0, r4
+  90 002a FFF7FEFF 		bl	free
+  91              	.LVL7:
+  44:lib/loopbuf/loopbuf.c ****     }
+  92              		.loc 1 44 9 view .LVU24
+  44:lib/loopbuf/loopbuf.c ****     }
+  93              		.loc 1 44 16 is_stmt 0 view .LVU25
+  94 002e 2C46     		mov	r4, r5
+  95              	.LVL8:
+  44:lib/loopbuf/loopbuf.c ****     }
+  96              		.loc 1 44 16 view .LVU26
+  97 0030 F8E7     		b	.L1
+  98              	.LVL9:
+  99              	.L4:
+  33:lib/loopbuf/loopbuf.c ****     }
+ 100              		.loc 1 33 16 view .LVU27
+ 101 0032 0024     		movs	r4, #0
+ 102 0034 F6E7     		b	.L1
+ 103              		.cfi_endproc
+ 104              	.LFE0:
+ 106              		.section	.text.loopbuf_free,"ax",%progbits
+ 107              		.align	1
+ 108              		.global	loopbuf_free
+ 109              		.syntax unified
+ 110              		.thumb
+ 111              		.thumb_func
+ 113              	loopbuf_free:
+ 114              	.LVL10:
+ 115              	.LFB1:
+  52:lib/loopbuf/loopbuf.c **** 
+  53:lib/loopbuf/loopbuf.c **** void loopbuf_free(loopbuf_t *lb)
+  54:lib/loopbuf/loopbuf.c **** {
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 4
+
+
+ 116              		.loc 1 54 1 is_stmt 1 view -0
+ 117              		.cfi_startproc
+ 118              		@ args = 0, pretend = 0, frame = 0
+ 119              		@ frame_needed = 0, uses_anonymous_args = 0
+  55:lib/loopbuf/loopbuf.c ****     if (lb == NULL) {
+ 120              		.loc 1 55 5 view .LVU29
+ 121              		.loc 1 55 8 is_stmt 0 view .LVU30
+ 122 0000 40B1     		cbz	r0, .L10
+  54:lib/loopbuf/loopbuf.c ****     if (lb == NULL) {
+ 123              		.loc 1 54 1 view .LVU31
+ 124 0002 10B5     		push	{r4, lr}
+ 125              	.LCFI1:
+ 126              		.cfi_def_cfa_offset 8
+ 127              		.cfi_offset 4, -8
+ 128              		.cfi_offset 14, -4
+ 129 0004 0446     		mov	r4, r0
+  56:lib/loopbuf/loopbuf.c ****         return;
+  57:lib/loopbuf/loopbuf.c ****     }
+  58:lib/loopbuf/loopbuf.c ****     free(lb->buf);
+ 130              		.loc 1 58 5 is_stmt 1 view .LVU32
+ 131 0006 0068     		ldr	r0, [r0]
+ 132              	.LVL11:
+ 133              		.loc 1 58 5 is_stmt 0 view .LVU33
+ 134 0008 FFF7FEFF 		bl	free
+ 135              	.LVL12:
+  59:lib/loopbuf/loopbuf.c ****     free(lb);
+ 136              		.loc 1 59 5 is_stmt 1 view .LVU34
+ 137 000c 2046     		mov	r0, r4
+ 138 000e FFF7FEFF 		bl	free
+ 139              	.LVL13:
+  60:lib/loopbuf/loopbuf.c **** }
+ 140              		.loc 1 60 1 is_stmt 0 view .LVU35
+ 141 0012 10BD     		pop	{r4, pc}
+ 142              	.LVL14:
+ 143              	.L10:
+ 144              	.LCFI2:
+ 145              		.cfi_def_cfa_offset 0
+ 146              		.cfi_restore 4
+ 147              		.cfi_restore 14
+ 148              		.loc 1 60 1 view .LVU36
+ 149 0014 7047     		bx	lr
+ 150              		.cfi_endproc
+ 151              	.LFE1:
+ 153              		.section	.text.loopbuf_write,"ax",%progbits
+ 154              		.align	1
+ 155              		.global	loopbuf_write
+ 156              		.syntax unified
+ 157              		.thumb
+ 158              		.thumb_func
+ 160              	loopbuf_write:
+ 161              	.LVL15:
+ 162              	.LFB2:
+  61:lib/loopbuf/loopbuf.c **** 
+  62:lib/loopbuf/loopbuf.c **** uint32_t loopbuf_write(loopbuf_t *lb, const void *buf, uint32_t len)
+  63:lib/loopbuf/loopbuf.c **** {
+ 163              		.loc 1 63 1 is_stmt 1 view -0
+ 164              		.cfi_startproc
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 5
+
+
+ 165              		@ args = 0, pretend = 0, frame = 0
+ 166              		@ frame_needed = 0, uses_anonymous_args = 0
+  64:lib/loopbuf/loopbuf.c ****     if (lb == NULL || buf == NULL || len == 0) {
+ 167              		.loc 1 64 5 view .LVU38
+ 168              		.loc 1 64 8 is_stmt 0 view .LVU39
+ 169 0000 F8B1     		cbz	r0, .L17
+  63:lib/loopbuf/loopbuf.c ****     if (lb == NULL || buf == NULL || len == 0) {
+ 170              		.loc 1 63 1 view .LVU40
+ 171 0002 30B5     		push	{r4, r5, lr}
+ 172              	.LCFI3:
+ 173              		.cfi_def_cfa_offset 12
+ 174              		.cfi_offset 4, -12
+ 175              		.cfi_offset 5, -8
+ 176              		.cfi_offset 14, -4
+ 177 0004 0546     		mov	r5, r0
+ 178              		.loc 1 64 20 discriminator 1 view .LVU41
+ 179 0006 F1B1     		cbz	r1, .L18
+ 180              		.loc 1 64 35 discriminator 2 view .LVU42
+ 181 0008 FAB1     		cbz	r2, .L19
+  65:lib/loopbuf/loopbuf.c ****         return 0;
+  66:lib/loopbuf/loopbuf.c ****     }
+  67:lib/loopbuf/loopbuf.c **** 
+  68:lib/loopbuf/loopbuf.c ****     /* 生产者上下文：只写 head，读 tail（对方维护，本侧只读一次快照） */
+  69:lib/loopbuf/loopbuf.c ****     uint32_t head = lb->head;
+ 182              		.loc 1 69 5 is_stmt 1 view .LVU43
+ 183              		.loc 1 69 14 is_stmt 0 view .LVU44
+ 184 000a 8368     		ldr	r3, [r0, #8]
+ 185              	.LVL16:
+  70:lib/loopbuf/loopbuf.c ****     uint32_t tail = lb->tail;
+ 186              		.loc 1 70 5 is_stmt 1 view .LVU45
+ 187              		.loc 1 70 14 is_stmt 0 view .LVU46
+ 188 000c C468     		ldr	r4, [r0, #12]
+ 189              	.LVL17:
+  71:lib/loopbuf/loopbuf.c ****     uint32_t free_space = lb->capacity - (head - tail);
+ 190              		.loc 1 71 5 is_stmt 1 view .LVU47
+ 191              		.loc 1 71 29 is_stmt 0 view .LVU48
+ 192 000e 4068     		ldr	r0, [r0, #4]
+ 193              	.LVL18:
+ 194              		.loc 1 71 40 view .LVU49
+ 195 0010 E41A     		subs	r4, r4, r3
+ 196              	.LVL19:
+ 197              		.loc 1 71 14 view .LVU50
+ 198 0012 2044     		add	r0, r0, r4
+ 199              	.LVL20:
+  72:lib/loopbuf/loopbuf.c ****     uint32_t n = (len < free_space) ? len : free_space;
+ 200              		.loc 1 72 5 is_stmt 1 view .LVU51
+ 201              		.loc 1 72 14 is_stmt 0 view .LVU52
+ 202 0014 9042     		cmp	r0, r2
+ 203 0016 28BF     		it	cs
+ 204 0018 1046     		movcs	r0, r2
+ 205              	.LVL21:
+  73:lib/loopbuf/loopbuf.c **** 
+  74:lib/loopbuf/loopbuf.c ****     const uint8_t *src = (const uint8_t *)buf;
+ 206              		.loc 1 74 5 is_stmt 1 view .LVU53
+  75:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 207              		.loc 1 75 5 view .LVU54
+ 208              	.LBB2:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 6
+
+
+ 209              		.loc 1 75 10 view .LVU55
+ 210              		.loc 1 75 19 is_stmt 0 view .LVU56
+ 211 001a 4FF0000C 		mov	ip, #0
+ 212              		.loc 1 75 5 view .LVU57
+ 213 001e 0CE0     		b	.L15
+ 214              	.LVL22:
+ 215              	.L16:
+  76:lib/loopbuf/loopbuf.c ****         lb->buf[head % lb->capacity] = src[i];
+ 216              		.loc 1 76 9 is_stmt 1 view .LVU58
+ 217              		.loc 1 76 11 is_stmt 0 view .LVU59
+ 218 0020 2A68     		ldr	r2, [r5]
+ 219              		.loc 1 76 26 view .LVU60
+ 220 0022 6C68     		ldr	r4, [r5, #4]
+ 221              		.loc 1 76 22 view .LVU61
+ 222 0024 B3FBF4FE 		udiv	lr, r3, r4
+ 223 0028 04FB1E3E 		mls	lr, r4, lr, r3
+ 224              		.loc 1 76 43 view .LVU62
+ 225 002c 11F80C40 		ldrb	r4, [r1, ip]	@ zero_extendqisi2
+ 226              		.loc 1 76 38 view .LVU63
+ 227 0030 02F80E40 		strb	r4, [r2, lr]
+  77:lib/loopbuf/loopbuf.c ****         head++;
+ 228              		.loc 1 77 9 is_stmt 1 view .LVU64
+ 229              		.loc 1 77 13 is_stmt 0 view .LVU65
+ 230 0034 0133     		adds	r3, r3, #1
+ 231              	.LVL23:
+  75:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 232              		.loc 1 75 34 is_stmt 1 discriminator 3 view .LVU66
+ 233 0036 0CF1010C 		add	ip, ip, #1
+ 234              	.LVL24:
+ 235              	.L15:
+  75:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 236              		.loc 1 75 28 discriminator 1 view .LVU67
+ 237 003a 8445     		cmp	ip, r0
+ 238 003c F0D3     		bcc	.L16
+  75:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 239              		.loc 1 75 28 is_stmt 0 discriminator 1 view .LVU68
+ 240              	.LBE2:
+  78:lib/loopbuf/loopbuf.c ****     }
+  79:lib/loopbuf/loopbuf.c **** 
+  80:lib/loopbuf/loopbuf.c ****     lb->head = head;   /* 全部写入完成后一次性发布，避免消费者读到半成品 */
+ 241              		.loc 1 80 5 is_stmt 1 view .LVU69
+ 242              		.loc 1 80 14 is_stmt 0 view .LVU70
+ 243 003e AB60     		str	r3, [r5, #8]
+  81:lib/loopbuf/loopbuf.c ****     return n;
+ 244              		.loc 1 81 5 is_stmt 1 view .LVU71
+ 245              	.LVL25:
+ 246              	.L13:
+  82:lib/loopbuf/loopbuf.c **** }
+ 247              		.loc 1 82 1 is_stmt 0 view .LVU72
+ 248 0040 30BD     		pop	{r4, r5, pc}
+ 249              	.LVL26:
+ 250              	.L17:
+ 251              	.LCFI4:
+ 252              		.cfi_def_cfa_offset 0
+ 253              		.cfi_restore 4
+ 254              		.cfi_restore 5
+ 255              		.cfi_restore 14
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 7
+
+
+  65:lib/loopbuf/loopbuf.c ****     }
+ 256              		.loc 1 65 16 view .LVU73
+ 257 0042 0020     		movs	r0, #0
+ 258              	.LVL27:
+ 259              		.loc 1 82 1 view .LVU74
+ 260 0044 7047     		bx	lr
+ 261              	.LVL28:
+ 262              	.L18:
+ 263              	.LCFI5:
+ 264              		.cfi_def_cfa_offset 12
+ 265              		.cfi_offset 4, -12
+ 266              		.cfi_offset 5, -8
+ 267              		.cfi_offset 14, -4
+  65:lib/loopbuf/loopbuf.c ****     }
+ 268              		.loc 1 65 16 view .LVU75
+ 269 0046 0020     		movs	r0, #0
+ 270              	.LVL29:
+  65:lib/loopbuf/loopbuf.c ****     }
+ 271              		.loc 1 65 16 view .LVU76
+ 272 0048 FAE7     		b	.L13
+ 273              	.LVL30:
+ 274              	.L19:
+  65:lib/loopbuf/loopbuf.c ****     }
+ 275              		.loc 1 65 16 view .LVU77
+ 276 004a 1046     		mov	r0, r2
+ 277              	.LVL31:
+  65:lib/loopbuf/loopbuf.c ****     }
+ 278              		.loc 1 65 16 view .LVU78
+ 279 004c F8E7     		b	.L13
+ 280              		.cfi_endproc
+ 281              	.LFE2:
+ 283              		.section	.text.loopbuf_read,"ax",%progbits
+ 284              		.align	1
+ 285              		.global	loopbuf_read
+ 286              		.syntax unified
+ 287              		.thumb
+ 288              		.thumb_func
+ 290              	loopbuf_read:
+ 291              	.LVL32:
+ 292              	.LFB3:
+  83:lib/loopbuf/loopbuf.c **** 
+  84:lib/loopbuf/loopbuf.c **** uint32_t loopbuf_read(loopbuf_t *lb, void *buf, uint32_t len)
+  85:lib/loopbuf/loopbuf.c **** {
+ 293              		.loc 1 85 1 is_stmt 1 view -0
+ 294              		.cfi_startproc
+ 295              		@ args = 0, pretend = 0, frame = 0
+ 296              		@ frame_needed = 0, uses_anonymous_args = 0
+  86:lib/loopbuf/loopbuf.c ****     if (lb == NULL || buf == NULL || len == 0) {
+ 297              		.loc 1 86 5 view .LVU80
+ 298              		.loc 1 86 8 is_stmt 0 view .LVU81
+ 299 0000 E8B1     		cbz	r0, .L28
+  85:lib/loopbuf/loopbuf.c ****     if (lb == NULL || buf == NULL || len == 0) {
+ 300              		.loc 1 85 1 view .LVU82
+ 301 0002 30B5     		push	{r4, r5, lr}
+ 302              	.LCFI6:
+ 303              		.cfi_def_cfa_offset 12
+ 304              		.cfi_offset 4, -12
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 8
+
+
+ 305              		.cfi_offset 5, -8
+ 306              		.cfi_offset 14, -4
+ 307 0004 0546     		mov	r5, r0
+ 308              		.loc 1 86 20 discriminator 1 view .LVU83
+ 309 0006 E1B1     		cbz	r1, .L29
+ 310              		.loc 1 86 35 discriminator 2 view .LVU84
+ 311 0008 EAB1     		cbz	r2, .L30
+  87:lib/loopbuf/loopbuf.c ****         return 0;
+  88:lib/loopbuf/loopbuf.c ****     }
+  89:lib/loopbuf/loopbuf.c **** 
+  90:lib/loopbuf/loopbuf.c ****     /* 消费者上下文：只写 tail，读 head（对方维护，本侧只读一次快照） */
+  91:lib/loopbuf/loopbuf.c ****     uint32_t head = lb->head;
+ 312              		.loc 1 91 5 is_stmt 1 view .LVU85
+ 313              		.loc 1 91 14 is_stmt 0 view .LVU86
+ 314 000a 8068     		ldr	r0, [r0, #8]
+ 315              	.LVL33:
+  92:lib/loopbuf/loopbuf.c ****     uint32_t tail = lb->tail;
+ 316              		.loc 1 92 5 is_stmt 1 view .LVU87
+ 317              		.loc 1 92 14 is_stmt 0 view .LVU88
+ 318 000c EB68     		ldr	r3, [r5, #12]
+ 319              	.LVL34:
+  93:lib/loopbuf/loopbuf.c ****     uint32_t count = head - tail;
+ 320              		.loc 1 93 5 is_stmt 1 view .LVU89
+ 321              		.loc 1 93 14 is_stmt 0 view .LVU90
+ 322 000e C01A     		subs	r0, r0, r3
+ 323              	.LVL35:
+  94:lib/loopbuf/loopbuf.c ****     uint32_t n = (len < count) ? len : count;
+ 324              		.loc 1 94 5 is_stmt 1 view .LVU91
+ 325              		.loc 1 94 14 is_stmt 0 view .LVU92
+ 326 0010 9042     		cmp	r0, r2
+ 327 0012 28BF     		it	cs
+ 328 0014 1046     		movcs	r0, r2
+ 329              	.LVL36:
+  95:lib/loopbuf/loopbuf.c **** 
+  96:lib/loopbuf/loopbuf.c ****     uint8_t *dst = (uint8_t *)buf;
+ 330              		.loc 1 96 5 is_stmt 1 view .LVU93
+  97:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 331              		.loc 1 97 5 view .LVU94
+ 332              	.LBB3:
+ 333              		.loc 1 97 10 view .LVU95
+ 334              		.loc 1 97 19 is_stmt 0 view .LVU96
+ 335 0016 4FF0000C 		mov	ip, #0
+ 336              		.loc 1 97 5 view .LVU97
+ 337 001a 0CE0     		b	.L26
+ 338              	.LVL37:
+ 339              	.L27:
+  98:lib/loopbuf/loopbuf.c ****         dst[i] = lb->buf[tail % lb->capacity];
+ 340              		.loc 1 98 9 is_stmt 1 view .LVU98
+ 341              		.loc 1 98 20 is_stmt 0 view .LVU99
+ 342 001c 2A68     		ldr	r2, [r5]
+ 343              		.loc 1 98 35 view .LVU100
+ 344 001e 6C68     		ldr	r4, [r5, #4]
+ 345              		.loc 1 98 31 view .LVU101
+ 346 0020 B3FBF4FE 		udiv	lr, r3, r4
+ 347 0024 04FB1E3E 		mls	lr, r4, lr, r3
+ 348              		.loc 1 98 25 view .LVU102
+ 349 0028 12F80E20 		ldrb	r2, [r2, lr]	@ zero_extendqisi2
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 9
+
+
+ 350              		.loc 1 98 16 view .LVU103
+ 351 002c 01F80C20 		strb	r2, [r1, ip]
+  99:lib/loopbuf/loopbuf.c ****         tail++;
+ 352              		.loc 1 99 9 is_stmt 1 view .LVU104
+ 353              		.loc 1 99 13 is_stmt 0 view .LVU105
+ 354 0030 0133     		adds	r3, r3, #1
+ 355              	.LVL38:
+  97:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 356              		.loc 1 97 34 is_stmt 1 discriminator 3 view .LVU106
+ 357 0032 0CF1010C 		add	ip, ip, #1
+ 358              	.LVL39:
+ 359              	.L26:
+  97:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 360              		.loc 1 97 28 discriminator 1 view .LVU107
+ 361 0036 8445     		cmp	ip, r0
+ 362 0038 F0D3     		bcc	.L27
+  97:lib/loopbuf/loopbuf.c ****     for (uint32_t i = 0; i < n; i++) {
+ 363              		.loc 1 97 28 is_stmt 0 discriminator 1 view .LVU108
+ 364              	.LBE3:
+ 100:lib/loopbuf/loopbuf.c ****     }
+ 101:lib/loopbuf/loopbuf.c **** 
+ 102:lib/loopbuf/loopbuf.c ****     lb->tail = tail;   /* 全部读出完成后一次性发布，释放空间给生产者 */
+ 365              		.loc 1 102 5 is_stmt 1 view .LVU109
+ 366              		.loc 1 102 14 is_stmt 0 view .LVU110
+ 367 003a EB60     		str	r3, [r5, #12]
+ 103:lib/loopbuf/loopbuf.c ****     return n;
+ 368              		.loc 1 103 5 is_stmt 1 view .LVU111
+ 369              	.LVL40:
+ 370              	.L24:
+ 104:lib/loopbuf/loopbuf.c **** }
+ 371              		.loc 1 104 1 is_stmt 0 view .LVU112
+ 372 003c 30BD     		pop	{r4, r5, pc}
+ 373              	.LVL41:
+ 374              	.L28:
+ 375              	.LCFI7:
+ 376              		.cfi_def_cfa_offset 0
+ 377              		.cfi_restore 4
+ 378              		.cfi_restore 5
+ 379              		.cfi_restore 14
+  87:lib/loopbuf/loopbuf.c ****     }
+ 380              		.loc 1 87 16 view .LVU113
+ 381 003e 0020     		movs	r0, #0
+ 382              	.LVL42:
+ 383              		.loc 1 104 1 view .LVU114
+ 384 0040 7047     		bx	lr
+ 385              	.LVL43:
+ 386              	.L29:
+ 387              	.LCFI8:
+ 388              		.cfi_def_cfa_offset 12
+ 389              		.cfi_offset 4, -12
+ 390              		.cfi_offset 5, -8
+ 391              		.cfi_offset 14, -4
+  87:lib/loopbuf/loopbuf.c ****     }
+ 392              		.loc 1 87 16 view .LVU115
+ 393 0042 0020     		movs	r0, #0
+ 394              	.LVL44:
+  87:lib/loopbuf/loopbuf.c ****     }
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 10
+
+
+ 395              		.loc 1 87 16 view .LVU116
+ 396 0044 FAE7     		b	.L24
+ 397              	.LVL45:
+ 398              	.L30:
+  87:lib/loopbuf/loopbuf.c ****     }
+ 399              		.loc 1 87 16 view .LVU117
+ 400 0046 1046     		mov	r0, r2
+ 401              	.LVL46:
+  87:lib/loopbuf/loopbuf.c ****     }
+ 402              		.loc 1 87 16 view .LVU118
+ 403 0048 F8E7     		b	.L24
+ 404              		.cfi_endproc
+ 405              	.LFE3:
+ 407              		.section	.text.loopbuf_reset,"ax",%progbits
+ 408              		.align	1
+ 409              		.global	loopbuf_reset
+ 410              		.syntax unified
+ 411              		.thumb
+ 412              		.thumb_func
+ 414              	loopbuf_reset:
+ 415              	.LVL47:
+ 416              	.LFB4:
+ 105:lib/loopbuf/loopbuf.c **** 
+ 106:lib/loopbuf/loopbuf.c **** void loopbuf_reset(loopbuf_t *lb)
+ 107:lib/loopbuf/loopbuf.c **** {
+ 417              		.loc 1 107 1 is_stmt 1 view -0
+ 418              		.cfi_startproc
+ 419              		@ args = 0, pretend = 0, frame = 0
+ 420              		@ frame_needed = 0, uses_anonymous_args = 0
+ 421              		@ link register save eliminated.
+ 108:lib/loopbuf/loopbuf.c ****     if (lb == NULL) {
+ 422              		.loc 1 108 5 view .LVU120
+ 423              		.loc 1 108 8 is_stmt 0 view .LVU121
+ 424 0000 10B1     		cbz	r0, .L35
+ 109:lib/loopbuf/loopbuf.c ****         return;
+ 110:lib/loopbuf/loopbuf.c ****     }
+ 111:lib/loopbuf/loopbuf.c ****     /* 同时写 head/tail，违反单写者——须在生产者不活跃时调用 */
+ 112:lib/loopbuf/loopbuf.c ****     lb->head = 0;
+ 425              		.loc 1 112 5 is_stmt 1 view .LVU122
+ 426              		.loc 1 112 14 is_stmt 0 view .LVU123
+ 427 0002 0022     		movs	r2, #0
+ 428 0004 8260     		str	r2, [r0, #8]
+ 113:lib/loopbuf/loopbuf.c ****     lb->tail = 0;
+ 429              		.loc 1 113 5 is_stmt 1 view .LVU124
+ 430              		.loc 1 113 14 is_stmt 0 view .LVU125
+ 431 0006 C260     		str	r2, [r0, #12]
+ 432              	.L35:
+ 114:lib/loopbuf/loopbuf.c **** }
+ 433              		.loc 1 114 1 view .LVU126
+ 434 0008 7047     		bx	lr
+ 435              		.cfi_endproc
+ 436              	.LFE4:
+ 438              		.section	.text.loopbuf_count,"ax",%progbits
+ 439              		.align	1
+ 440              		.global	loopbuf_count
+ 441              		.syntax unified
+ 442              		.thumb
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 11
+
+
+ 443              		.thumb_func
+ 445              	loopbuf_count:
+ 446              	.LVL48:
+ 447              	.LFB5:
+ 115:lib/loopbuf/loopbuf.c **** 
+ 116:lib/loopbuf/loopbuf.c **** uint32_t loopbuf_count(const loopbuf_t *lb)
+ 117:lib/loopbuf/loopbuf.c **** {
+ 448              		.loc 1 117 1 is_stmt 1 view -0
+ 449              		.cfi_startproc
+ 450              		@ args = 0, pretend = 0, frame = 0
+ 451              		@ frame_needed = 0, uses_anonymous_args = 0
+ 452              		@ link register save eliminated.
+ 118:lib/loopbuf/loopbuf.c ****     if (lb == NULL) {
+ 453              		.loc 1 118 5 view .LVU128
+ 454              		.loc 1 118 8 is_stmt 0 view .LVU129
+ 455 0000 0346     		mov	r3, r0
+ 456 0002 18B1     		cbz	r0, .L39
+ 119:lib/loopbuf/loopbuf.c ****         return 0;
+ 120:lib/loopbuf/loopbuf.c ****     }
+ 121:lib/loopbuf/loopbuf.c ****     uint32_t head = lb->head;
+ 457              		.loc 1 121 5 is_stmt 1 view .LVU130
+ 458              		.loc 1 121 14 is_stmt 0 view .LVU131
+ 459 0004 8068     		ldr	r0, [r0, #8]
+ 460              	.LVL49:
+ 122:lib/loopbuf/loopbuf.c ****     uint32_t tail = lb->tail;
+ 461              		.loc 1 122 5 is_stmt 1 view .LVU132
+ 462              		.loc 1 122 14 is_stmt 0 view .LVU133
+ 463 0006 DB68     		ldr	r3, [r3, #12]
+ 464              	.LVL50:
+ 123:lib/loopbuf/loopbuf.c ****     return head - tail;
+ 465              		.loc 1 123 5 is_stmt 1 view .LVU134
+ 466              		.loc 1 123 17 is_stmt 0 view .LVU135
+ 467 0008 C01A     		subs	r0, r0, r3
+ 468              	.LVL51:
+ 469              		.loc 1 123 17 view .LVU136
+ 470 000a 7047     		bx	lr
+ 471              	.LVL52:
+ 472              	.L39:
+ 119:lib/loopbuf/loopbuf.c ****         return 0;
+ 473              		.loc 1 119 16 view .LVU137
+ 474 000c 0020     		movs	r0, #0
+ 475              	.LVL53:
+ 124:lib/loopbuf/loopbuf.c **** }...
+ 476              		.loc 1 124 1 view .LVU138
+ 477 000e 7047     		bx	lr
+ 478              		.cfi_endproc
+ 479              	.LFE5:
+ 481              		.text
+ 482              	.Letext0:
+ 483              		.file 2 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ 484              		.file 3 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ 485              		.file 4 "lib/loopbuf/loopbuf.h"
+ 486              		.file 5 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s 			page 12
+
+
+DEFINED SYMBOLS
+                            *ABS*:00000000 loopbuf.c
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:21     .text.loopbuf_init:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:27     .text.loopbuf_init:00000000 loopbuf_init
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:107    .text.loopbuf_free:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:113    .text.loopbuf_free:00000000 loopbuf_free
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:154    .text.loopbuf_write:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:160    .text.loopbuf_write:00000000 loopbuf_write
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:284    .text.loopbuf_read:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:290    .text.loopbuf_read:00000000 loopbuf_read
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:408    .text.loopbuf_reset:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:414    .text.loopbuf_reset:00000000 loopbuf_reset
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:439    .text.loopbuf_count:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccRLNm8H.s:445    .text.loopbuf_count:00000000 loopbuf_count
+
+UNDEFINED SYMBOLS
+malloc
+free

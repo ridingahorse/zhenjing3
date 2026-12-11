@@ -1,0 +1,2839 @@
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 1
+
+
+   1              		.cpu cortex-m4
+   2              		.arch armv7e-m
+   3              		.fpu fpv4-sp-d16
+   4              		.eabi_attribute 27, 1
+   5              		.eabi_attribute 28, 1
+   6              		.eabi_attribute 20, 1
+   7              		.eabi_attribute 21, 1
+   8              		.eabi_attribute 23, 3
+   9              		.eabi_attribute 24, 1
+  10              		.eabi_attribute 25, 1
+  11              		.eabi_attribute 26, 1
+  12              		.eabi_attribute 30, 1
+  13              		.eabi_attribute 34, 1
+  14              		.eabi_attribute 18, 4
+  15              		.file	"drvp_gpio.c"
+  16              		.text
+  17              	.Ltext0:
+  18              		.cfi_sections	.debug_frame
+  19              		.file 1 "bsp/gpio/drvp_gpio.c"
+  20              		.section	.text.get_pin,"ax",%progbits
+  21              		.align	1
+  22              		.syntax unified
+  23              		.thumb
+  24              		.thumb_func
+  26              	get_pin:
+  27              	.LVL0:
+  28              	.LFB134:
+   1:bsp/gpio/drvp_gpio.c **** /**
+   2:bsp/gpio/drvp_gpio.c ****  * @file    drvp_gpio.c
+   3:bsp/gpio/drvp_gpio.c ****  * @brief   drvp_gpio.h 在 STM32F4 平台的具体实现。
+   4:bsp/gpio/drvp_gpio.c ****  *          换芯片时，只需替换本文件（提供同名的 drvp_gpio 实例），上层无�
+   5:bsp/gpio/drvp_gpio.c ****  */
+   6:bsp/gpio/drvp_gpio.c **** 
+   7:bsp/gpio/drvp_gpio.c **** #include "drvp_gpio.h"
+   8:bsp/gpio/drvp_gpio.c **** #include "main.h"
+   9:bsp/gpio/drvp_gpio.c **** 
+  10:bsp/gpio/drvp_gpio.c **** /* =========================================================================
+  11:bsp/gpio/drvp_gpio.c ****  * 1. 引脚映射表
+  12:bsp/gpio/drvp_gpio.c ****  *    逻辑 pin 号 = 数组下标（与 index 字段一致），上层只用逻辑号。
+  13:bsp/gpio/drvp_gpio.c ****  *    换板子 / 换芯片时，只改这张表，上层代码不动。
+  14:bsp/gpio/drvp_gpio.c ****  *    非 GPIO 引脚（电源、地、晶振等）用 GPIO0 假寄存器占位，get_pin 后会被
+  15:bsp/gpio/drvp_gpio.c ****  * ========================================================================= */
+  16:bsp/gpio/drvp_gpio.c **** 
+  17:bsp/gpio/drvp_gpio.c **** /* 非 GPIO 引脚的假寄存器基址（参照教程做法） */
+  18:bsp/gpio/drvp_gpio.c **** #define GPIO0   ((GPIO_TypeDef *)0)
+  19:bsp/gpio/drvp_gpio.c **** 
+  20:bsp/gpio/drvp_gpio.c **** /* 填充一条映射：a=逻辑号(数组下标) b=名字 c=端口(A..E) d=端口内引脚号(0..1
+  21:bsp/gpio/drvp_gpio.c **** #define STM32_PIN(a, b, c, d)   { a, #b, GPIO##c, d, GPIO_PIN_##d }
+  22:bsp/gpio/drvp_gpio.c **** 
+  23:bsp/gpio/drvp_gpio.c **** typedef struct {
+  24:bsp/gpio/drvp_gpio.c ****     uint32_t        index;      /* 逻辑 pin 号，等于数组下标 */
+  25:bsp/gpio/drvp_gpio.c ****     const char     *name;       /* 引脚名字，仅用于调试 */
+  26:bsp/gpio/drvp_gpio.c ****     GPIO_TypeDef   *group;      /* GPIO 端口，GPIO0 表示非 GPIO 引脚 */
+  27:bsp/gpio/drvp_gpio.c ****     uint32_t        vpin;       /* 端口内引脚号 0~15 */
+  28:bsp/gpio/drvp_gpio.c ****     uint16_t        pin_mask;   /* GPIO_PIN_x 位掩码 */
+  29:bsp/gpio/drvp_gpio.c **** } pin_t;
+  30:bsp/gpio/drvp_gpio.c **** 
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 2
+
+
+  31:bsp/gpio/drvp_gpio.c **** static const pin_t pin_map[] = {
+  32:bsp/gpio/drvp_gpio.c ****     /* index 0 : 占位，逻辑号从 1 开始 */
+  33:bsp/gpio/drvp_gpio.c ****     STM32_PIN( 0, NoPin, 0,  0),
+  34:bsp/gpio/drvp_gpio.c **** 
+  35:bsp/gpio/drvp_gpio.c ****     /* GPIOA */
+  36:bsp/gpio/drvp_gpio.c ****     STM32_PIN( 1, PA0,  A,  0), STM32_PIN( 2, PA1,  A,  1),
+  37:bsp/gpio/drvp_gpio.c ****     STM32_PIN( 3, PA2,  A,  2), STM32_PIN( 4, PA3,  A,  3),
+  38:bsp/gpio/drvp_gpio.c ****     STM32_PIN( 5, PA4,  A,  4), STM32_PIN( 6, PA5,  A,  5),
+  39:bsp/gpio/drvp_gpio.c ****     STM32_PIN( 7, PA6,  A,  6), STM32_PIN( 8, PA7,  A,  7),
+  40:bsp/gpio/drvp_gpio.c ****     STM32_PIN( 9, PA8,  A,  8), STM32_PIN(10, PA9,  A,  9),
+  41:bsp/gpio/drvp_gpio.c ****     STM32_PIN(11, PA10, A, 10), STM32_PIN(12, PA11, A, 11),
+  42:bsp/gpio/drvp_gpio.c ****     STM32_PIN(13, PA12, A, 12), STM32_PIN(14, PA13, A, 13),
+  43:bsp/gpio/drvp_gpio.c ****     STM32_PIN(15, PA14, A, 14), STM32_PIN(16, PA15, A, 15),
+  44:bsp/gpio/drvp_gpio.c **** 
+  45:bsp/gpio/drvp_gpio.c ****     /* GPIOB */
+  46:bsp/gpio/drvp_gpio.c ****     STM32_PIN(17, PB0,  B,  0), STM32_PIN(18, PB1,  B,  1),
+  47:bsp/gpio/drvp_gpio.c ****     STM32_PIN(19, PB2,  B,  2), STM32_PIN(20, PB3,  B,  3),
+  48:bsp/gpio/drvp_gpio.c ****     STM32_PIN(21, PB4,  B,  4), STM32_PIN(22, PB5,  B,  5),
+  49:bsp/gpio/drvp_gpio.c ****     STM32_PIN(23, PB6,  B,  6), STM32_PIN(24, PB7,  B,  7),
+  50:bsp/gpio/drvp_gpio.c ****     STM32_PIN(25, PB8,  B,  8), STM32_PIN(26, PB9,  B,  9),
+  51:bsp/gpio/drvp_gpio.c ****     STM32_PIN(27, PB10, B, 10), STM32_PIN(28, PB11, B, 11),
+  52:bsp/gpio/drvp_gpio.c ****     STM32_PIN(29, PB12, B, 12), STM32_PIN(30, PB13, B, 13),
+  53:bsp/gpio/drvp_gpio.c ****     STM32_PIN(31, PB14, B, 14), STM32_PIN(32, PB15, B, 15),
+  54:bsp/gpio/drvp_gpio.c **** 
+  55:bsp/gpio/drvp_gpio.c ****     /* GPIOC */
+  56:bsp/gpio/drvp_gpio.c ****     STM32_PIN(33, PC0,  C,  0), STM32_PIN(34, PC1,  C,  1),
+  57:bsp/gpio/drvp_gpio.c ****     STM32_PIN(35, PC2,  C,  2), STM32_PIN(36, PC3,  C,  3),
+  58:bsp/gpio/drvp_gpio.c ****     STM32_PIN(37, PC4,  C,  4), STM32_PIN(38, PC5,  C,  5),
+  59:bsp/gpio/drvp_gpio.c ****     STM32_PIN(39, PC6,  C,  6), STM32_PIN(40, PC7,  C,  7),
+  60:bsp/gpio/drvp_gpio.c ****     STM32_PIN(41, PC8,  C,  8), STM32_PIN(42, PC9,  C,  9),
+  61:bsp/gpio/drvp_gpio.c ****     STM32_PIN(43, PC10, C, 10), STM32_PIN(44, PC11, C, 11),
+  62:bsp/gpio/drvp_gpio.c ****     STM32_PIN(45, PC12, C, 12), STM32_PIN(46, PC13, C, 13),
+  63:bsp/gpio/drvp_gpio.c ****     STM32_PIN(47, PC14, C, 14), STM32_PIN(48, PC15, C, 15),
+  64:bsp/gpio/drvp_gpio.c **** 
+  65:bsp/gpio/drvp_gpio.c ****     /* GPIOD */
+  66:bsp/gpio/drvp_gpio.c ****     STM32_PIN(49, PD0,  D,  0), STM32_PIN(50, PD1,  D,  1),
+  67:bsp/gpio/drvp_gpio.c ****     STM32_PIN(51, PD2,  D,  2), STM32_PIN(52, PD3,  D,  3),
+  68:bsp/gpio/drvp_gpio.c ****     STM32_PIN(53, PD4,  D,  4), STM32_PIN(54, PD5,  D,  5),
+  69:bsp/gpio/drvp_gpio.c ****     STM32_PIN(55, PD6,  D,  6), STM32_PIN(56, PD7,  D,  7),
+  70:bsp/gpio/drvp_gpio.c ****     STM32_PIN(57, PD8,  D,  8), STM32_PIN(58, PD9,  D,  9),
+  71:bsp/gpio/drvp_gpio.c ****     STM32_PIN(59, PD10, D, 10), STM32_PIN(60, PD11, D, 11),
+  72:bsp/gpio/drvp_gpio.c ****     STM32_PIN(61, PD12, D, 12), STM32_PIN(62, PD13, D, 13),
+  73:bsp/gpio/drvp_gpio.c ****     STM32_PIN(63, PD14, D, 14), STM32_PIN(64, PD15, D, 15),
+  74:bsp/gpio/drvp_gpio.c **** 
+  75:bsp/gpio/drvp_gpio.c ****     /* GPIOE */
+  76:bsp/gpio/drvp_gpio.c ****     STM32_PIN(65, PE0,  E,  0), STM32_PIN(66, PE1,  E,  1),
+  77:bsp/gpio/drvp_gpio.c ****     STM32_PIN(67, PE2,  E,  2), STM32_PIN(68, PE3,  E,  3),
+  78:bsp/gpio/drvp_gpio.c ****     STM32_PIN(69, PE4,  E,  4), STM32_PIN(70, PE5,  E,  5),
+  79:bsp/gpio/drvp_gpio.c ****     STM32_PIN(71, PE6,  E,  6), STM32_PIN(72, PE7,  E,  7),
+  80:bsp/gpio/drvp_gpio.c ****     STM32_PIN(73, PE8,  E,  8), STM32_PIN(74, PE9,  E,  9),
+  81:bsp/gpio/drvp_gpio.c ****     STM32_PIN(75, PE10, E, 10), STM32_PIN(76, PE11, E, 11),
+  82:bsp/gpio/drvp_gpio.c ****     STM32_PIN(77, PE12, E, 12), STM32_PIN(78, PE13, E, 13),
+  83:bsp/gpio/drvp_gpio.c ****     STM32_PIN(79, PE14, E, 14), STM32_PIN(80, PE15, E, 15),
+  84:bsp/gpio/drvp_gpio.c **** };
+  85:bsp/gpio/drvp_gpio.c **** 
+  86:bsp/gpio/drvp_gpio.c **** #define ITEM_NUM(items)  (sizeof(items) / sizeof(items[0]))
+  87:bsp/gpio/drvp_gpio.c **** #define PIN_COUNT        ITEM_NUM(pin_map)
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 3
+
+
+  88:bsp/gpio/drvp_gpio.c **** 
+  89:bsp/gpio/drvp_gpio.c **** /* =========================================================================
+  90:bsp/gpio/drvp_gpio.c ****  * 2. EXTI 中断注册表
+  91:bsp/gpio/drvp_gpio.c ****  *    STM32 的 EXTI 按 line(0~15) 共享：同一 line 同一时刻只能一个引脚使用。
+  92:bsp/gpio/drvp_gpio.c ****  *    因此中断资源按 line 管理，而不是按逻辑 pin 管理。
+  93:bsp/gpio/drvp_gpio.c ****  * ========================================================================= */
+  94:bsp/gpio/drvp_gpio.c **** 
+  95:bsp/gpio/drvp_gpio.c **** typedef struct {
+  96:bsp/gpio/drvp_gpio.c ****     int             pin_index;  /* 占用该 line 的逻辑 pin，-1 表示空闲 */
+  97:bsp/gpio/drvp_gpio.c ****     pin_callback_t  cb;
+  98:bsp/gpio/drvp_gpio.c ****     void           *args;
+  99:bsp/gpio/drvp_gpio.c **** } exti_entry_t;
+ 100:bsp/gpio/drvp_gpio.c **** 
+ 101:bsp/gpio/drvp_gpio.c **** static exti_entry_t exti_registry[16];
+ 102:bsp/gpio/drvp_gpio.c **** 
+ 103:bsp/gpio/drvp_gpio.c **** /* 7 个 NVIC 中断源的引用计数：0~4=EXTI0..4, 5=EXTI9_5, 6=EXTI15_10 */
+ 104:bsp/gpio/drvp_gpio.c **** static uint8_t nvic_ref[7];
+ 105:bsp/gpio/drvp_gpio.c **** 
+ 106:bsp/gpio/drvp_gpio.c **** /* =========================================================================
+ 107:bsp/gpio/drvp_gpio.c ****  * 3. 内部辅助函数
+ 108:bsp/gpio/drvp_gpio.c ****  * ========================================================================= */
+ 109:bsp/gpio/drvp_gpio.c **** 
+ 110:bsp/gpio/drvp_gpio.c **** static const pin_t *get_pin(int pin)
+ 111:bsp/gpio/drvp_gpio.c **** {
+  29              		.loc 1 111 1 view -0
+  30              		.cfi_startproc
+  31              		@ args = 0, pretend = 0, frame = 0
+  32              		@ frame_needed = 0, uses_anonymous_args = 0
+  33              		@ link register save eliminated.
+ 112:bsp/gpio/drvp_gpio.c ****     if (pin < 0 || (uint32_t)pin >= PIN_COUNT) {
+  34              		.loc 1 112 5 view .LVU1
+  35              		.loc 1 112 8 is_stmt 0 view .LVU2
+  36 0000 5028     		cmp	r0, #80
+  37 0002 07D8     		bhi	.L3
+ 113:bsp/gpio/drvp_gpio.c ****         return NULL;
+ 114:bsp/gpio/drvp_gpio.c ****     }
+ 115:bsp/gpio/drvp_gpio.c ****     const pin_t *p = &pin_map[pin];
+  38              		.loc 1 115 5 is_stmt 1 view .LVU3
+  39              		.loc 1 115 18 is_stmt 0 view .LVU4
+  40 0004 00EB8000 		add	r0, r0, r0, lsl #2
+  41              	.LVL1:
+  42              		.loc 1 115 18 view .LVU5
+  43 0008 044A     		ldr	r2, .L6
+  44 000a 02EB8000 		add	r0, r2, r0, lsl #2
+  45              	.LVL2:
+ 116:bsp/gpio/drvp_gpio.c ****     if (p->group == GPIO0) {       /* 非 GPIO 引脚 */
+  46              		.loc 1 116 5 is_stmt 1 view .LVU6
+  47              		.loc 1 116 10 is_stmt 0 view .LVU7
+  48 000e 8368     		ldr	r3, [r0, #8]
+  49              		.loc 1 116 8 view .LVU8
+  50 0010 13B1     		cbz	r3, .L5
+  51              	.LVL3:
+  52              	.L1:
+ 117:bsp/gpio/drvp_gpio.c ****         return NULL;
+ 118:bsp/gpio/drvp_gpio.c ****     }
+ 119:bsp/gpio/drvp_gpio.c ****     return p;
+ 120:bsp/gpio/drvp_gpio.c **** }
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 4
+
+
+  53              		.loc 1 120 1 view .LVU9
+  54 0012 7047     		bx	lr
+  55              	.LVL4:
+  56              	.L3:
+ 113:bsp/gpio/drvp_gpio.c ****     }
+  57              		.loc 1 113 16 view .LVU10
+  58 0014 0020     		movs	r0, #0
+  59              	.LVL5:
+ 113:bsp/gpio/drvp_gpio.c ****     }
+  60              		.loc 1 113 16 view .LVU11
+  61 0016 7047     		bx	lr
+  62              	.LVL6:
+  63              	.L5:
+ 117:bsp/gpio/drvp_gpio.c ****         return NULL;
+  64              		.loc 1 117 16 view .LVU12
+  65 0018 1846     		mov	r0, r3
+  66              	.LVL7:
+ 117:bsp/gpio/drvp_gpio.c ****         return NULL;
+  67              		.loc 1 117 16 view .LVU13
+  68 001a FAE7     		b	.L1
+  69              	.L7:
+  70              		.align	2
+  71              	.L6:
+  72 001c 00000000 		.word	pin_map
+  73              		.cfi_endproc
+  74              	.LFE134:
+  76              		.section	.text.line_to_irqn,"ax",%progbits
+  77              		.align	1
+  78              		.syntax unified
+  79              		.thumb
+  80              		.thumb_func
+  82              	line_to_irqn:
+  83              	.LVL8:
+  84              	.LFB135:
+ 121:bsp/gpio/drvp_gpio.c **** 
+ 122:bsp/gpio/drvp_gpio.c **** static IRQn_Type line_to_irqn(uint32_t line)
+ 123:bsp/gpio/drvp_gpio.c **** {
+  85              		.loc 1 123 1 is_stmt 1 view -0
+  86              		.cfi_startproc
+  87              		@ args = 0, pretend = 0, frame = 0
+  88              		@ frame_needed = 0, uses_anonymous_args = 0
+  89              		@ link register save eliminated.
+ 124:bsp/gpio/drvp_gpio.c ****     if (line < 5) {
+  90              		.loc 1 124 5 view .LVU15
+  91              		.loc 1 124 8 is_stmt 0 view .LVU16
+  92 0000 0428     		cmp	r0, #4
+  93 0002 03D9     		bls	.L12
+ 125:bsp/gpio/drvp_gpio.c ****         return (IRQn_Type)((int)EXTI0_IRQn + (int)line);
+ 126:bsp/gpio/drvp_gpio.c ****     }
+ 127:bsp/gpio/drvp_gpio.c ****     if (line < 10) {
+  94              		.loc 1 127 5 is_stmt 1 view .LVU17
+  95              		.loc 1 127 8 is_stmt 0 view .LVU18
+  96 0004 0928     		cmp	r0, #9
+  97 0006 04D9     		bls	.L11
+ 128:bsp/gpio/drvp_gpio.c ****         return EXTI9_5_IRQn;
+ 129:bsp/gpio/drvp_gpio.c ****     }
+ 130:bsp/gpio/drvp_gpio.c ****     return EXTI15_10_IRQn;
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 5
+
+
+  98              		.loc 1 130 12 view .LVU19
+  99 0008 2820     		movs	r0, #40
+ 100              	.LVL9:
+ 101              		.loc 1 130 12 view .LVU20
+ 102 000a 7047     		bx	lr
+ 103              	.LVL10:
+ 104              	.L12:
+ 125:bsp/gpio/drvp_gpio.c ****         return (IRQn_Type)((int)EXTI0_IRQn + (int)line);
+ 105              		.loc 1 125 9 is_stmt 1 view .LVU21
+ 125:bsp/gpio/drvp_gpio.c ****         return (IRQn_Type)((int)EXTI0_IRQn + (int)line);
+ 106              		.loc 1 125 44 is_stmt 0 view .LVU22
+ 107 000c 0630     		adds	r0, r0, #6
+ 108              	.LVL11:
+ 125:bsp/gpio/drvp_gpio.c ****         return (IRQn_Type)((int)EXTI0_IRQn + (int)line);
+ 109              		.loc 1 125 16 view .LVU23
+ 110 000e 40B2     		sxtb	r0, r0
+ 111              	.LVL12:
+ 125:bsp/gpio/drvp_gpio.c ****         return (IRQn_Type)((int)EXTI0_IRQn + (int)line);
+ 112              		.loc 1 125 16 view .LVU24
+ 113 0010 7047     		bx	lr
+ 114              	.LVL13:
+ 115              	.L11:
+ 128:bsp/gpio/drvp_gpio.c ****         return EXTI9_5_IRQn;
+ 116              		.loc 1 128 16 view .LVU25
+ 117 0012 1720     		movs	r0, #23
+ 118              	.LVL14:
+ 131:bsp/gpio/drvp_gpio.c **** }
+ 119              		.loc 1 131 1 view .LVU26
+ 120 0014 7047     		bx	lr
+ 121              		.cfi_endproc
+ 122              	.LFE135:
+ 124              		.section	.text.line_to_irqn_idx,"ax",%progbits
+ 125              		.align	1
+ 126              		.syntax unified
+ 127              		.thumb
+ 128              		.thumb_func
+ 130              	line_to_irqn_idx:
+ 131              	.LVL15:
+ 132              	.LFB136:
+ 132:bsp/gpio/drvp_gpio.c **** 
+ 133:bsp/gpio/drvp_gpio.c **** static int line_to_irqn_idx(uint32_t line)
+ 134:bsp/gpio/drvp_gpio.c **** {
+ 133              		.loc 1 134 1 is_stmt 1 view -0
+ 134              		.cfi_startproc
+ 135              		@ args = 0, pretend = 0, frame = 0
+ 136              		@ frame_needed = 0, uses_anonymous_args = 0
+ 137              		@ link register save eliminated.
+ 135:bsp/gpio/drvp_gpio.c ****     if (line < 5) {
+ 138              		.loc 1 135 5 view .LVU28
+ 139              		.loc 1 135 8 is_stmt 0 view .LVU29
+ 140 0000 0428     		cmp	r0, #4
+ 141 0002 04D9     		bls	.L13
+ 136:bsp/gpio/drvp_gpio.c ****         return (int)line;
+ 137:bsp/gpio/drvp_gpio.c ****     }
+ 138:bsp/gpio/drvp_gpio.c ****     if (line < 10) {
+ 142              		.loc 1 138 5 is_stmt 1 view .LVU30
+ 143              		.loc 1 138 8 is_stmt 0 view .LVU31
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 6
+
+
+ 144 0004 0928     		cmp	r0, #9
+ 145 0006 01D9     		bls	.L16
+ 139:bsp/gpio/drvp_gpio.c ****         return 5;
+ 140:bsp/gpio/drvp_gpio.c ****     }
+ 141:bsp/gpio/drvp_gpio.c ****     return 6;
+ 146              		.loc 1 141 12 view .LVU32
+ 147 0008 0620     		movs	r0, #6
+ 148              	.LVL16:
+ 149              		.loc 1 141 12 view .LVU33
+ 150 000a 7047     		bx	lr
+ 151              	.LVL17:
+ 152              	.L16:
+ 139:bsp/gpio/drvp_gpio.c ****         return 5;
+ 153              		.loc 1 139 16 view .LVU34
+ 154 000c 0520     		movs	r0, #5
+ 155              	.LVL18:
+ 156              	.L13:
+ 142:bsp/gpio/drvp_gpio.c **** }
+ 157              		.loc 1 142 1 view .LVU35
+ 158 000e 7047     		bx	lr
+ 159              		.cfi_endproc
+ 160              	.LFE136:
+ 162              		.section	.text.stm32_init,"ax",%progbits
+ 163              		.align	1
+ 164              		.syntax unified
+ 165              		.thumb
+ 166              		.thumb_func
+ 168              	stm32_init:
+ 169              	.LFB137:
+ 143:bsp/gpio/drvp_gpio.c **** 
+ 144:bsp/gpio/drvp_gpio.c **** /* =========================================================================
+ 145:bsp/gpio/drvp_gpio.c ****  * 4. 接口实现
+ 146:bsp/gpio/drvp_gpio.c ****  * ========================================================================= */
+ 147:bsp/gpio/drvp_gpio.c **** 
+ 148:bsp/gpio/drvp_gpio.c **** static int stm32_detach_irq(int pin);   /* 前向声明，供 stm32_deinit 调用 */
+ 149:bsp/gpio/drvp_gpio.c **** 
+ 150:bsp/gpio/drvp_gpio.c **** static int stm32_init(void)
+ 151:bsp/gpio/drvp_gpio.c **** {
+ 170              		.loc 1 151 1 is_stmt 1 view -0
+ 171              		.cfi_startproc
+ 172              		@ args = 0, pretend = 0, frame = 24
+ 173              		@ frame_needed = 0, uses_anonymous_args = 0
+ 174              		@ link register save eliminated.
+ 175 0000 10B4     		push	{r4}
+ 176              	.LCFI0:
+ 177              		.cfi_def_cfa_offset 4
+ 178              		.cfi_offset 4, -4
+ 179 0002 87B0     		sub	sp, sp, #28
+ 180              	.LCFI1:
+ 181              		.cfi_def_cfa_offset 32
+ 152:bsp/gpio/drvp_gpio.c ****     __HAL_RCC_GPIOA_CLK_ENABLE();
+ 182              		.loc 1 152 5 view .LVU37
+ 183              	.LBB2:
+ 184              		.loc 1 152 5 view .LVU38
+ 185 0004 0023     		movs	r3, #0
+ 186 0006 0193     		str	r3, [sp, #4]
+ 187              		.loc 1 152 5 view .LVU39
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 7
+
+
+ 188 0008 264A     		ldr	r2, .L23
+ 189 000a 116B     		ldr	r1, [r2, #48]
+ 190 000c 41F00101 		orr	r1, r1, #1
+ 191 0010 1163     		str	r1, [r2, #48]
+ 192              		.loc 1 152 5 view .LVU40
+ 193 0012 116B     		ldr	r1, [r2, #48]
+ 194 0014 01F00101 		and	r1, r1, #1
+ 195 0018 0191     		str	r1, [sp, #4]
+ 196              		.loc 1 152 5 view .LVU41
+ 197 001a 0199     		ldr	r1, [sp, #4]
+ 198              	.LBE2:
+ 199              		.loc 1 152 5 view .LVU42
+ 153:bsp/gpio/drvp_gpio.c ****     __HAL_RCC_GPIOB_CLK_ENABLE();
+ 200              		.loc 1 153 5 view .LVU43
+ 201              	.LBB3:
+ 202              		.loc 1 153 5 view .LVU44
+ 203 001c 0293     		str	r3, [sp, #8]
+ 204              		.loc 1 153 5 view .LVU45
+ 205 001e 116B     		ldr	r1, [r2, #48]
+ 206 0020 41F00201 		orr	r1, r1, #2
+ 207 0024 1163     		str	r1, [r2, #48]
+ 208              		.loc 1 153 5 view .LVU46
+ 209 0026 116B     		ldr	r1, [r2, #48]
+ 210 0028 01F00201 		and	r1, r1, #2
+ 211 002c 0291     		str	r1, [sp, #8]
+ 212              		.loc 1 153 5 view .LVU47
+ 213 002e 0299     		ldr	r1, [sp, #8]
+ 214              	.LBE3:
+ 215              		.loc 1 153 5 view .LVU48
+ 154:bsp/gpio/drvp_gpio.c ****     __HAL_RCC_GPIOC_CLK_ENABLE();
+ 216              		.loc 1 154 5 view .LVU49
+ 217              	.LBB4:
+ 218              		.loc 1 154 5 view .LVU50
+ 219 0030 0393     		str	r3, [sp, #12]
+ 220              		.loc 1 154 5 view .LVU51
+ 221 0032 116B     		ldr	r1, [r2, #48]
+ 222 0034 41F00401 		orr	r1, r1, #4
+ 223 0038 1163     		str	r1, [r2, #48]
+ 224              		.loc 1 154 5 view .LVU52
+ 225 003a 116B     		ldr	r1, [r2, #48]
+ 226 003c 01F00401 		and	r1, r1, #4
+ 227 0040 0391     		str	r1, [sp, #12]
+ 228              		.loc 1 154 5 view .LVU53
+ 229 0042 0399     		ldr	r1, [sp, #12]
+ 230              	.LBE4:
+ 231              		.loc 1 154 5 view .LVU54
+ 155:bsp/gpio/drvp_gpio.c ****     __HAL_RCC_GPIOD_CLK_ENABLE();
+ 232              		.loc 1 155 5 view .LVU55
+ 233              	.LBB5:
+ 234              		.loc 1 155 5 view .LVU56
+ 235 0044 0493     		str	r3, [sp, #16]
+ 236              		.loc 1 155 5 view .LVU57
+ 237 0046 116B     		ldr	r1, [r2, #48]
+ 238 0048 41F00801 		orr	r1, r1, #8
+ 239 004c 1163     		str	r1, [r2, #48]
+ 240              		.loc 1 155 5 view .LVU58
+ 241 004e 116B     		ldr	r1, [r2, #48]
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 8
+
+
+ 242 0050 01F00801 		and	r1, r1, #8
+ 243 0054 0491     		str	r1, [sp, #16]
+ 244              		.loc 1 155 5 view .LVU59
+ 245 0056 0499     		ldr	r1, [sp, #16]
+ 246              	.LBE5:
+ 247              		.loc 1 155 5 view .LVU60
+ 156:bsp/gpio/drvp_gpio.c ****     __HAL_RCC_GPIOE_CLK_ENABLE();
+ 248              		.loc 1 156 5 view .LVU61
+ 249              	.LBB6:
+ 250              		.loc 1 156 5 view .LVU62
+ 251 0058 0593     		str	r3, [sp, #20]
+ 252              		.loc 1 156 5 view .LVU63
+ 253 005a 116B     		ldr	r1, [r2, #48]
+ 254 005c 41F01001 		orr	r1, r1, #16
+ 255 0060 1163     		str	r1, [r2, #48]
+ 256              		.loc 1 156 5 view .LVU64
+ 257 0062 126B     		ldr	r2, [r2, #48]
+ 258 0064 02F01002 		and	r2, r2, #16
+ 259 0068 0592     		str	r2, [sp, #20]
+ 260              		.loc 1 156 5 view .LVU65
+ 261 006a 059A     		ldr	r2, [sp, #20]
+ 262              	.LBE6:
+ 263              		.loc 1 156 5 view .LVU66
+ 157:bsp/gpio/drvp_gpio.c **** 
+ 158:bsp/gpio/drvp_gpio.c ****     for (int i = 0; i < 16; i++) {
+ 264              		.loc 1 158 5 view .LVU67
+ 265              	.LBB7:
+ 266              		.loc 1 158 10 view .LVU68
+ 267              	.LVL19:
+ 268              		.loc 1 158 5 is_stmt 0 view .LVU69
+ 269 006c 0BE0     		b	.L18
+ 270              	.LVL20:
+ 271              	.L19:
+ 159:bsp/gpio/drvp_gpio.c ****         exti_registry[i].pin_index = -1;
+ 272              		.loc 1 159 9 is_stmt 1 view .LVU70
+ 273              		.loc 1 159 36 is_stmt 0 view .LVU71
+ 274 006e 0E48     		ldr	r0, .L23+4
+ 275 0070 03EB4301 		add	r1, r3, r3, lsl #1
+ 276 0074 8A00     		lsls	r2, r1, #2
+ 277 0076 8118     		adds	r1, r0, r2
+ 278 0078 4FF0FF34 		mov	r4, #-1
+ 279 007c 8450     		str	r4, [r0, r2]
+ 160:bsp/gpio/drvp_gpio.c ****         exti_registry[i].cb = NULL;
+ 280              		.loc 1 160 9 is_stmt 1 view .LVU72
+ 281              		.loc 1 160 29 is_stmt 0 view .LVU73
+ 282 007e 0022     		movs	r2, #0
+ 283 0080 4A60     		str	r2, [r1, #4]
+ 161:bsp/gpio/drvp_gpio.c ****         exti_registry[i].args = NULL;
+ 284              		.loc 1 161 9 is_stmt 1 view .LVU74
+ 285              		.loc 1 161 31 is_stmt 0 view .LVU75
+ 286 0082 8A60     		str	r2, [r1, #8]
+ 158:bsp/gpio/drvp_gpio.c ****         exti_registry[i].pin_index = -1;
+ 287              		.loc 1 158 30 is_stmt 1 discriminator 3 view .LVU76
+ 288 0084 0133     		adds	r3, r3, #1
+ 289              	.LVL21:
+ 290              	.L18:
+ 158:bsp/gpio/drvp_gpio.c ****         exti_registry[i].pin_index = -1;
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 9
+
+
+ 291              		.loc 1 158 23 discriminator 1 view .LVU77
+ 292 0086 0F2B     		cmp	r3, #15
+ 293 0088 F1DD     		ble	.L19
+ 294              	.LBE7:
+ 295              	.LBB8:
+ 162:bsp/gpio/drvp_gpio.c ****     }
+ 163:bsp/gpio/drvp_gpio.c ****     for (int i = 0; i < 7; i++) {
+ 296              		.loc 1 163 14 is_stmt 0 view .LVU78
+ 297 008a 0023     		movs	r3, #0
+ 298              	.LVL22:
+ 299              		.loc 1 163 14 view .LVU79
+ 300 008c 03E0     		b	.L20
+ 301              	.LVL23:
+ 302              	.L21:
+ 164:bsp/gpio/drvp_gpio.c ****         nvic_ref[i] = 0;
+ 303              		.loc 1 164 9 is_stmt 1 view .LVU80
+ 304              		.loc 1 164 21 is_stmt 0 view .LVU81
+ 305 008e 074A     		ldr	r2, .L23+8
+ 306 0090 0021     		movs	r1, #0
+ 307 0092 D154     		strb	r1, [r2, r3]
+ 163:bsp/gpio/drvp_gpio.c ****         nvic_ref[i] = 0;
+ 308              		.loc 1 163 29 is_stmt 1 discriminator 3 view .LVU82
+ 309 0094 0133     		adds	r3, r3, #1
+ 310              	.LVL24:
+ 311              	.L20:
+ 163:bsp/gpio/drvp_gpio.c ****         nvic_ref[i] = 0;
+ 312              		.loc 1 163 23 discriminator 1 view .LVU83
+ 313 0096 062B     		cmp	r3, #6
+ 314 0098 F9DD     		ble	.L21
+ 315              	.LBE8:
+ 165:bsp/gpio/drvp_gpio.c ****     }
+ 166:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 316              		.loc 1 166 5 view .LVU84
+ 167:bsp/gpio/drvp_gpio.c **** }
+ 317              		.loc 1 167 1 is_stmt 0 view .LVU85
+ 318 009a 0020     		movs	r0, #0
+ 319 009c 07B0     		add	sp, sp, #28
+ 320              	.LCFI2:
+ 321              		.cfi_def_cfa_offset 4
+ 322              		@ sp needed
+ 323 009e 5DF8044B 		ldr	r4, [sp], #4
+ 324 00a2 7047     		bx	lr
+ 325              	.L24:
+ 326              		.align	2
+ 327              	.L23:
+ 328 00a4 00380240 		.word	1073887232
+ 329 00a8 00000000 		.word	exti_registry
+ 330 00ac 00000000 		.word	nvic_ref
+ 331              		.cfi_endproc
+ 332              	.LFE137:
+ 334              		.section	.text.stm32_irq_enable,"ax",%progbits
+ 335              		.align	1
+ 336              		.syntax unified
+ 337              		.thumb
+ 338              		.thumb_func
+ 340              	stm32_irq_enable:
+ 341              	.LVL25:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 10
+
+
+ 342              	.LFB145:
+ 168:bsp/gpio/drvp_gpio.c **** 
+ 169:bsp/gpio/drvp_gpio.c **** static int stm32_deinit(void)
+ 170:bsp/gpio/drvp_gpio.c **** {
+ 171:bsp/gpio/drvp_gpio.c ****     for (int line = 0; line < 16; line++) {
+ 172:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 173:bsp/gpio/drvp_gpio.c ****             (void)stm32_detach_irq(exti_registry[line].pin_index);  /* 前向声明，见下方 */
+ 174:bsp/gpio/drvp_gpio.c ****         }
+ 175:bsp/gpio/drvp_gpio.c ****     }
+ 176:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 177:bsp/gpio/drvp_gpio.c **** }
+ 178:bsp/gpio/drvp_gpio.c **** 
+ 179:bsp/gpio/drvp_gpio.c **** static int stm32_set_mode(int pin, pin_mode_t mode)
+ 180:bsp/gpio/drvp_gpio.c **** {
+ 181:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 182:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 183:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 184:bsp/gpio/drvp_gpio.c ****     }
+ 185:bsp/gpio/drvp_gpio.c **** 
+ 186:bsp/gpio/drvp_gpio.c ****     GPIO_InitTypeDef gi = {0};
+ 187:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 188:bsp/gpio/drvp_gpio.c ****     gi.Speed = GPIO_SPEED_FREQ_LOW;
+ 189:bsp/gpio/drvp_gpio.c **** 
+ 190:bsp/gpio/drvp_gpio.c ****     switch (mode) {
+ 191:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT:
+ 192:bsp/gpio/drvp_gpio.c ****             gi.Mode = GPIO_MODE_INPUT;
+ 193:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 194:bsp/gpio/drvp_gpio.c ****             break;
+ 195:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT_PULLUP:
+ 196:bsp/gpio/drvp_gpio.c ****             gi.Mode = GPIO_MODE_INPUT;
+ 197:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_PULLUP;
+ 198:bsp/gpio/drvp_gpio.c ****             break;
+ 199:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT_PULLDOWN:
+ 200:bsp/gpio/drvp_gpio.c ****             gi.Mode = GPIO_MODE_INPUT;
+ 201:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_PULLDOWN;
+ 202:bsp/gpio/drvp_gpio.c ****             break;
+ 203:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_OUTPUT:
+ 204:bsp/gpio/drvp_gpio.c ****             gi.Mode = GPIO_MODE_OUTPUT_PP;
+ 205:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 206:bsp/gpio/drvp_gpio.c ****             break;
+ 207:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_OUTPUT_OD:
+ 208:bsp/gpio/drvp_gpio.c ****             gi.Mode = GPIO_MODE_OUTPUT_OD;
+ 209:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 210:bsp/gpio/drvp_gpio.c ****             break;
+ 211:bsp/gpio/drvp_gpio.c ****         default:
+ 212:bsp/gpio/drvp_gpio.c ****             return PIN_ERR_NOSUPPORT;
+ 213:bsp/gpio/drvp_gpio.c ****     }
+ 214:bsp/gpio/drvp_gpio.c **** 
+ 215:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_Init(p->group, &gi);
+ 216:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 217:bsp/gpio/drvp_gpio.c **** }
+ 218:bsp/gpio/drvp_gpio.c **** 
+ 219:bsp/gpio/drvp_gpio.c **** static int stm32_write(int pin, pin_level_t value)
+ 220:bsp/gpio/drvp_gpio.c **** {
+ 221:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 222:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 223:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 11
+
+
+ 224:bsp/gpio/drvp_gpio.c ****     }
+ 225:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_WritePin(p->group, p->pin_mask,
+ 226:bsp/gpio/drvp_gpio.c ****                       (value == PIN_LEVEL_HIGH) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+ 227:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 228:bsp/gpio/drvp_gpio.c **** }
+ 229:bsp/gpio/drvp_gpio.c **** 
+ 230:bsp/gpio/drvp_gpio.c **** static int stm32_read(int pin)
+ 231:bsp/gpio/drvp_gpio.c **** {
+ 232:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 233:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 234:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 235:bsp/gpio/drvp_gpio.c ****     }
+ 236:bsp/gpio/drvp_gpio.c ****     return (HAL_GPIO_ReadPin(p->group, p->pin_mask) == GPIO_PIN_SET)
+ 237:bsp/gpio/drvp_gpio.c ****                ? PIN_LEVEL_HIGH : PIN_LEVEL_LOW;
+ 238:bsp/gpio/drvp_gpio.c **** }
+ 239:bsp/gpio/drvp_gpio.c **** 
+ 240:bsp/gpio/drvp_gpio.c **** static int stm32_toggle(int pin)
+ 241:bsp/gpio/drvp_gpio.c **** {
+ 242:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 243:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 244:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 245:bsp/gpio/drvp_gpio.c ****     }
+ 246:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_TogglePin(p->group, p->pin_mask);   /* 硬件原子翻转 */
+ 247:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 248:bsp/gpio/drvp_gpio.c **** }
+ 249:bsp/gpio/drvp_gpio.c **** 
+ 250:bsp/gpio/drvp_gpio.c **** static int stm32_attach_irq(int pin, pin_irq_trig_t trig,
+ 251:bsp/gpio/drvp_gpio.c ****                             pin_callback_t cb, void *args)
+ 252:bsp/gpio/drvp_gpio.c **** {
+ 253:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 254:bsp/gpio/drvp_gpio.c ****     if (p == NULL || cb == NULL) {
+ 255:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 256:bsp/gpio/drvp_gpio.c ****     }
+ 257:bsp/gpio/drvp_gpio.c ****     if (p->vpin > 15) {
+ 258:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 259:bsp/gpio/drvp_gpio.c ****     }
+ 260:bsp/gpio/drvp_gpio.c **** 
+ 261:bsp/gpio/drvp_gpio.c ****     uint32_t line = p->vpin;
+ 262:bsp/gpio/drvp_gpio.c ****     if (exti_registry[line].pin_index != -1) {
+ 263:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_BUSY;       /* 该 EXTI line 已被其它引脚占用 */
+ 264:bsp/gpio/drvp_gpio.c ****     }
+ 265:bsp/gpio/drvp_gpio.c **** 
+ 266:bsp/gpio/drvp_gpio.c ****     uint32_t mode;
+ 267:bsp/gpio/drvp_gpio.c ****     switch (trig) {
+ 268:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING:         mode = GPIO_MODE_IT_RISING;         break;
+ 269:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_FALLING:        mode = GPIO_MODE_IT_FALLING;        break;
+ 270:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING_FALLING: mode = GPIO_MODE_IT_RISING_FALLING; break;
+ 271:bsp/gpio/drvp_gpio.c ****         /* STM32F4 的 EXTI 仅支持边沿触发，不支持电平触发 */
+ 272:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_HIGH_LEVEL:
+ 273:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_LOW_LEVEL:
+ 274:bsp/gpio/drvp_gpio.c ****         default:
+ 275:bsp/gpio/drvp_gpio.c ****             return PIN_ERR_NOSUPPORT;
+ 276:bsp/gpio/drvp_gpio.c ****     }
+ 277:bsp/gpio/drvp_gpio.c **** 
+ 278:bsp/gpio/drvp_gpio.c ****     GPIO_InitTypeDef gi = {0};
+ 279:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 280:bsp/gpio/drvp_gpio.c ****     gi.Mode = mode;
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 12
+
+
+ 281:bsp/gpio/drvp_gpio.c ****     gi.Pull = GPIO_NOPULL;
+ 282:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_Init(p->group, &gi);
+ 283:bsp/gpio/drvp_gpio.c **** 
+ 284:bsp/gpio/drvp_gpio.c ****     EXTI->IMR |= (1UL << line);   /* 使能该 line（line 级，不影响同 NVIC 的其它 line�
+ 285:bsp/gpio/drvp_gpio.c **** 
+ 286:bsp/gpio/drvp_gpio.c ****     int idx = line_to_irqn_idx(line);
+ 287:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] == 0) {
+ 288:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_EnableIRQ(line_to_irqn(line));
+ 289:bsp/gpio/drvp_gpio.c ****     }
+ 290:bsp/gpio/drvp_gpio.c ****     nvic_ref[idx]++;
+ 291:bsp/gpio/drvp_gpio.c **** 
+ 292:bsp/gpio/drvp_gpio.c ****     exti_registry[line].pin_index = pin;
+ 293:bsp/gpio/drvp_gpio.c ****     exti_registry[line].cb = cb;
+ 294:bsp/gpio/drvp_gpio.c ****     exti_registry[line].args = args;
+ 295:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 296:bsp/gpio/drvp_gpio.c **** }
+ 297:bsp/gpio/drvp_gpio.c **** 
+ 298:bsp/gpio/drvp_gpio.c **** static int stm32_detach_irq(int pin)
+ 299:bsp/gpio/drvp_gpio.c **** {
+ 300:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 301:bsp/gpio/drvp_gpio.c ****     if (p == NULL || p->vpin > 15) {
+ 302:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 303:bsp/gpio/drvp_gpio.c ****     }
+ 304:bsp/gpio/drvp_gpio.c ****     uint32_t line = p->vpin;
+ 305:bsp/gpio/drvp_gpio.c ****     if (exti_registry[line].pin_index != pin) {
+ 306:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;   /* 该 pin 未注册中断 */
+ 307:bsp/gpio/drvp_gpio.c ****     }
+ 308:bsp/gpio/drvp_gpio.c **** 
+ 309:bsp/gpio/drvp_gpio.c ****     EXTI->IMR &= ~(1UL << line);
+ 310:bsp/gpio/drvp_gpio.c **** 
+ 311:bsp/gpio/drvp_gpio.c ****     /* 恢复为普通输入，释放 EXTI 配置 */
+ 312:bsp/gpio/drvp_gpio.c ****     GPIO_InitTypeDef gi = {0};
+ 313:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 314:bsp/gpio/drvp_gpio.c ****     gi.Mode = GPIO_MODE_INPUT;
+ 315:bsp/gpio/drvp_gpio.c ****     gi.Pull = GPIO_NOPULL;
+ 316:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_Init(p->group, &gi);
+ 317:bsp/gpio/drvp_gpio.c **** 
+ 318:bsp/gpio/drvp_gpio.c ****     exti_registry[line].pin_index = -1;
+ 319:bsp/gpio/drvp_gpio.c ****     exti_registry[line].cb = NULL;
+ 320:bsp/gpio/drvp_gpio.c ****     exti_registry[line].args = NULL;
+ 321:bsp/gpio/drvp_gpio.c **** 
+ 322:bsp/gpio/drvp_gpio.c ****     int idx = line_to_irqn_idx(line);
+ 323:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] > 0) {
+ 324:bsp/gpio/drvp_gpio.c ****         nvic_ref[idx]--;
+ 325:bsp/gpio/drvp_gpio.c ****     }
+ 326:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] == 0) {
+ 327:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_DisableIRQ(line_to_irqn(line));
+ 328:bsp/gpio/drvp_gpio.c ****     }
+ 329:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 330:bsp/gpio/drvp_gpio.c **** }
+ 331:bsp/gpio/drvp_gpio.c **** 
+ 332:bsp/gpio/drvp_gpio.c **** static int stm32_irq_enable(int pin, pin_irq_enable_t enabled)
+ 333:bsp/gpio/drvp_gpio.c **** {
+ 343              		.loc 1 333 1 is_stmt 1 view -0
+ 344              		.cfi_startproc
+ 345              		@ args = 0, pretend = 0, frame = 0
+ 346              		@ frame_needed = 0, uses_anonymous_args = 0
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 13
+
+
+ 347              		.loc 1 333 1 is_stmt 0 view .LVU87
+ 348 0000 38B5     		push	{r3, r4, r5, lr}
+ 349              	.LCFI3:
+ 350              		.cfi_def_cfa_offset 16
+ 351              		.cfi_offset 3, -16
+ 352              		.cfi_offset 4, -12
+ 353              		.cfi_offset 5, -8
+ 354              		.cfi_offset 14, -4
+ 355 0002 0546     		mov	r5, r0
+ 356 0004 0C46     		mov	r4, r1
+ 334:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 357              		.loc 1 334 5 is_stmt 1 view .LVU88
+ 358              		.loc 1 334 22 is_stmt 0 view .LVU89
+ 359 0006 FFF7FEFF 		bl	get_pin
+ 360              	.LVL26:
+ 335:bsp/gpio/drvp_gpio.c ****     if (p == NULL || p->vpin > 15) {
+ 361              		.loc 1 335 5 is_stmt 1 view .LVU90
+ 362              		.loc 1 335 8 is_stmt 0 view .LVU91
+ 363 000a F0B1     		cbz	r0, .L28
+ 364              		.loc 1 335 23 discriminator 1 view .LVU92
+ 365 000c C368     		ldr	r3, [r0, #12]
+ 366              		.loc 1 335 19 discriminator 1 view .LVU93
+ 367 000e 0F2B     		cmp	r3, #15
+ 368 0010 1ED8     		bhi	.L29
+ 336:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 337:bsp/gpio/drvp_gpio.c ****     }
+ 338:bsp/gpio/drvp_gpio.c ****     uint32_t line = p->vpin;
+ 369              		.loc 1 338 5 is_stmt 1 view .LVU94
+ 370              	.LVL27:
+ 339:bsp/gpio/drvp_gpio.c ****     if (exti_registry[line].pin_index != pin) {
+ 371              		.loc 1 339 5 view .LVU95
+ 372              		.loc 1 339 28 is_stmt 0 view .LVU96
+ 373 0012 03EB4302 		add	r2, r3, r3, lsl #1
+ 374 0016 1149     		ldr	r1, .L33
+ 375 0018 51F82220 		ldr	r2, [r1, r2, lsl #2]
+ 376              		.loc 1 339 8 view .LVU97
+ 377 001c AA42     		cmp	r2, r5
+ 378 001e 1AD1     		bne	.L30
+ 340:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;   /* 未 attach，不能单独开关 */
+ 341:bsp/gpio/drvp_gpio.c ****     }
+ 342:bsp/gpio/drvp_gpio.c ****     /* 操作 EXTI->IMR 实现 line 级开关，不影响同一 NVIC 下的其它 line */
+ 343:bsp/gpio/drvp_gpio.c ****     if (enabled == PIN_IRQ_ENABLE) {
+ 379              		.loc 1 343 5 is_stmt 1 view .LVU98
+ 380              		.loc 1 343 8 is_stmt 0 view .LVU99
+ 381 0020 012C     		cmp	r4, #1
+ 382 0022 09D0     		beq	.L32
+ 344:bsp/gpio/drvp_gpio.c ****         EXTI->IMR |= (1UL << line);
+ 345:bsp/gpio/drvp_gpio.c ****     } else {
+ 346:bsp/gpio/drvp_gpio.c ****         EXTI->IMR &= ~(1UL << line);
+ 383              		.loc 1 346 9 is_stmt 1 view .LVU100
+ 384              		.loc 1 346 13 is_stmt 0 view .LVU101
+ 385 0024 0E48     		ldr	r0, .L33+4
+ 386              	.LVL28:
+ 387              		.loc 1 346 13 view .LVU102
+ 388 0026 0268     		ldr	r2, [r0]
+ 389              		.loc 1 346 28 view .LVU103
+ 390 0028 0121     		movs	r1, #1
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 14
+
+
+ 391 002a 01FA03F3 		lsl	r3, r1, r3
+ 392              	.LVL29:
+ 393              		.loc 1 346 19 view .LVU104
+ 394 002e 22EA0303 		bic	r3, r2, r3
+ 395 0032 0360     		str	r3, [r0]
+ 347:bsp/gpio/drvp_gpio.c ****     }
+ 348:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 396              		.loc 1 348 12 view .LVU105
+ 397 0034 0020     		movs	r0, #0
+ 398              	.LVL30:
+ 399              	.L25:
+ 349:bsp/gpio/drvp_gpio.c **** }
+ 400              		.loc 1 349 1 view .LVU106
+ 401 0036 38BD     		pop	{r3, r4, r5, pc}
+ 402              	.LVL31:
+ 403              	.L32:
+ 344:bsp/gpio/drvp_gpio.c ****         EXTI->IMR |= (1UL << line);
+ 404              		.loc 1 344 9 is_stmt 1 view .LVU107
+ 344:bsp/gpio/drvp_gpio.c ****         EXTI->IMR |= (1UL << line);
+ 405              		.loc 1 344 13 is_stmt 0 view .LVU108
+ 406 0038 0948     		ldr	r0, .L33+4
+ 407              	.LVL32:
+ 344:bsp/gpio/drvp_gpio.c ****         EXTI->IMR |= (1UL << line);
+ 408              		.loc 1 344 13 view .LVU109
+ 409 003a 0268     		ldr	r2, [r0]
+ 344:bsp/gpio/drvp_gpio.c ****         EXTI->IMR |= (1UL << line);
+ 410              		.loc 1 344 27 view .LVU110
+ 411 003c 0121     		movs	r1, #1
+ 412 003e 01FA03F3 		lsl	r3, r1, r3
+ 413              	.LVL33:
+ 344:bsp/gpio/drvp_gpio.c ****         EXTI->IMR |= (1UL << line);
+ 414              		.loc 1 344 19 view .LVU111
+ 415 0042 1343     		orrs	r3, r3, r2
+ 416 0044 0360     		str	r3, [r0]
+ 348:bsp/gpio/drvp_gpio.c **** }
+ 417              		.loc 1 348 12 view .LVU112
+ 418 0046 0020     		movs	r0, #0
+ 419 0048 F5E7     		b	.L25
+ 420              	.LVL34:
+ 421              	.L28:
+ 336:bsp/gpio/drvp_gpio.c ****     }
+ 422              		.loc 1 336 16 view .LVU113
+ 423 004a 4FF0FF30 		mov	r0, #-1
+ 424              	.LVL35:
+ 336:bsp/gpio/drvp_gpio.c ****     }
+ 425              		.loc 1 336 16 view .LVU114
+ 426 004e F2E7     		b	.L25
+ 427              	.LVL36:
+ 428              	.L29:
+ 336:bsp/gpio/drvp_gpio.c ****     }
+ 429              		.loc 1 336 16 view .LVU115
+ 430 0050 4FF0FF30 		mov	r0, #-1
+ 431              	.LVL37:
+ 336:bsp/gpio/drvp_gpio.c ****     }
+ 432              		.loc 1 336 16 view .LVU116
+ 433 0054 EFE7     		b	.L25
+ 434              	.LVL38:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 15
+
+
+ 435              	.L30:
+ 340:bsp/gpio/drvp_gpio.c ****     }
+ 436              		.loc 1 340 16 view .LVU117
+ 437 0056 4FF0FF30 		mov	r0, #-1
+ 438              	.LVL39:
+ 340:bsp/gpio/drvp_gpio.c ****     }
+ 439              		.loc 1 340 16 view .LVU118
+ 440 005a ECE7     		b	.L25
+ 441              	.L34:
+ 442              		.align	2
+ 443              	.L33:
+ 444 005c 00000000 		.word	exti_registry
+ 445 0060 003C0140 		.word	1073822720
+ 446              		.cfi_endproc
+ 447              	.LFE145:
+ 449              		.section	.text.stm32_set_mode,"ax",%progbits
+ 450              		.align	1
+ 451              		.syntax unified
+ 452              		.thumb
+ 453              		.thumb_func
+ 455              	stm32_set_mode:
+ 456              	.LVL40:
+ 457              	.LFB139:
+ 180:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 458              		.loc 1 180 1 is_stmt 1 view -0
+ 459              		.cfi_startproc
+ 460              		@ args = 0, pretend = 0, frame = 24
+ 461              		@ frame_needed = 0, uses_anonymous_args = 0
+ 180:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 462              		.loc 1 180 1 is_stmt 0 view .LVU120
+ 463 0000 10B5     		push	{r4, lr}
+ 464              	.LCFI4:
+ 465              		.cfi_def_cfa_offset 8
+ 466              		.cfi_offset 4, -8
+ 467              		.cfi_offset 14, -4
+ 468 0002 86B0     		sub	sp, sp, #24
+ 469              	.LCFI5:
+ 470              		.cfi_def_cfa_offset 32
+ 471 0004 0C46     		mov	r4, r1
+ 181:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 472              		.loc 1 181 5 is_stmt 1 view .LVU121
+ 181:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 473              		.loc 1 181 22 is_stmt 0 view .LVU122
+ 474 0006 FFF7FEFF 		bl	get_pin
+ 475              	.LVL41:
+ 182:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 476              		.loc 1 182 5 is_stmt 1 view .LVU123
+ 182:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 477              		.loc 1 182 8 is_stmt 0 view .LVU124
+ 478 000a 10B3     		cbz	r0, .L43
+ 479 000c 8446     		mov	ip, r0
+ 186:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 480              		.loc 1 186 5 is_stmt 1 view .LVU125
+ 186:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 481              		.loc 1 186 22 is_stmt 0 view .LVU126
+ 482 000e 0023     		movs	r3, #0
+ 483 0010 0193     		str	r3, [sp, #4]
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 16
+
+
+ 484 0012 0293     		str	r3, [sp, #8]
+ 485 0014 0393     		str	r3, [sp, #12]
+ 486 0016 0493     		str	r3, [sp, #16]
+ 487 0018 0593     		str	r3, [sp, #20]
+ 187:bsp/gpio/drvp_gpio.c ****     gi.Speed = GPIO_SPEED_FREQ_LOW;
+ 488              		.loc 1 187 5 is_stmt 1 view .LVU127
+ 187:bsp/gpio/drvp_gpio.c ****     gi.Speed = GPIO_SPEED_FREQ_LOW;
+ 489              		.loc 1 187 15 is_stmt 0 view .LVU128
+ 490 001a 038A     		ldrh	r3, [r0, #16]
+ 187:bsp/gpio/drvp_gpio.c ****     gi.Speed = GPIO_SPEED_FREQ_LOW;
+ 491              		.loc 1 187 12 view .LVU129
+ 492 001c 0193     		str	r3, [sp, #4]
+ 188:bsp/gpio/drvp_gpio.c **** 
+ 493              		.loc 1 188 5 is_stmt 1 view .LVU130
+ 190:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT:
+ 494              		.loc 1 190 5 view .LVU131
+ 495 001e 042C     		cmp	r4, #4
+ 496 0020 1AD8     		bhi	.L44
+ 497 0022 DFE804F0 		tbb	[pc, r4]
+ 498              	.L38:
+ 499 0026 05       		.byte	(.L42-.L38)/2
+ 500 0027 03       		.byte	(.L41-.L38)/2
+ 501 0028 0D       		.byte	(.L40-.L38)/2
+ 502 0029 10       		.byte	(.L39-.L38)/2
+ 503 002a 13       		.byte	(.L37-.L38)/2
+ 504 002b 00       		.p2align 1
+ 505              	.L41:
+ 196:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_PULLUP;
+ 506              		.loc 1 196 13 view .LVU132
+ 197:bsp/gpio/drvp_gpio.c ****             break;
+ 507              		.loc 1 197 13 view .LVU133
+ 197:bsp/gpio/drvp_gpio.c ****             break;
+ 508              		.loc 1 197 21 is_stmt 0 view .LVU134
+ 509 002c 0123     		movs	r3, #1
+ 510 002e 0393     		str	r3, [sp, #12]
+ 198:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT_PULLDOWN:
+ 511              		.loc 1 198 13 is_stmt 1 view .LVU135
+ 512              	.L42:
+ 215:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 513              		.loc 1 215 5 view .LVU136
+ 514 0030 01A9     		add	r1, sp, #4
+ 515 0032 DCF80800 		ldr	r0, [ip, #8]
+ 516              	.LVL42:
+ 215:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 517              		.loc 1 215 5 is_stmt 0 view .LVU137
+ 518 0036 FFF7FEFF 		bl	HAL_GPIO_Init
+ 519              	.LVL43:
+ 216:bsp/gpio/drvp_gpio.c **** }
+ 520              		.loc 1 216 5 is_stmt 1 view .LVU138
+ 216:bsp/gpio/drvp_gpio.c **** }
+ 521              		.loc 1 216 12 is_stmt 0 view .LVU139
+ 522 003a 0020     		movs	r0, #0
+ 523              	.L35:
+ 217:bsp/gpio/drvp_gpio.c **** 
+ 524              		.loc 1 217 1 view .LVU140
+ 525 003c 06B0     		add	sp, sp, #24
+ 526              	.LCFI6:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 17
+
+
+ 527              		.cfi_remember_state
+ 528              		.cfi_def_cfa_offset 8
+ 529              		@ sp needed
+ 530 003e 10BD     		pop	{r4, pc}
+ 531              	.LVL44:
+ 532              	.L40:
+ 533              	.LCFI7:
+ 534              		.cfi_restore_state
+ 200:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_PULLDOWN;
+ 535              		.loc 1 200 13 is_stmt 1 view .LVU141
+ 201:bsp/gpio/drvp_gpio.c ****             break;
+ 536              		.loc 1 201 13 view .LVU142
+ 201:bsp/gpio/drvp_gpio.c ****             break;
+ 537              		.loc 1 201 21 is_stmt 0 view .LVU143
+ 538 0040 0223     		movs	r3, #2
+ 539 0042 0393     		str	r3, [sp, #12]
+ 202:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_OUTPUT:
+ 540              		.loc 1 202 13 is_stmt 1 view .LVU144
+ 541 0044 F4E7     		b	.L42
+ 542              	.L39:
+ 204:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 543              		.loc 1 204 13 view .LVU145
+ 204:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 544              		.loc 1 204 21 is_stmt 0 view .LVU146
+ 545 0046 0123     		movs	r3, #1
+ 546 0048 0293     		str	r3, [sp, #8]
+ 205:bsp/gpio/drvp_gpio.c ****             break;
+ 547              		.loc 1 205 13 is_stmt 1 view .LVU147
+ 206:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_OUTPUT_OD:
+ 548              		.loc 1 206 13 view .LVU148
+ 549 004a F1E7     		b	.L42
+ 550              	.L37:
+ 208:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 551              		.loc 1 208 13 view .LVU149
+ 208:bsp/gpio/drvp_gpio.c ****             gi.Pull = GPIO_NOPULL;
+ 552              		.loc 1 208 21 is_stmt 0 view .LVU150
+ 553 004c 1123     		movs	r3, #17
+ 554 004e 0293     		str	r3, [sp, #8]
+ 209:bsp/gpio/drvp_gpio.c ****             break;
+ 555              		.loc 1 209 13 is_stmt 1 view .LVU151
+ 210:bsp/gpio/drvp_gpio.c ****         default:
+ 556              		.loc 1 210 13 view .LVU152
+ 557 0050 EEE7     		b	.L42
+ 558              	.L43:
+ 183:bsp/gpio/drvp_gpio.c ****     }
+ 559              		.loc 1 183 16 is_stmt 0 view .LVU153
+ 560 0052 4FF0FF30 		mov	r0, #-1
+ 561              	.LVL45:
+ 183:bsp/gpio/drvp_gpio.c ****     }
+ 562              		.loc 1 183 16 view .LVU154
+ 563 0056 F1E7     		b	.L35
+ 564              	.LVL46:
+ 565              	.L44:
+ 190:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT:
+ 566              		.loc 1 190 5 view .LVU155
+ 567 0058 6FF00100 		mvn	r0, #1
+ 568              	.LVL47:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 18
+
+
+ 190:bsp/gpio/drvp_gpio.c ****         case PIN_MODE_INPUT:
+ 569              		.loc 1 190 5 view .LVU156
+ 570 005c EEE7     		b	.L35
+ 571              		.cfi_endproc
+ 572              	.LFE139:
+ 574              		.section	.text.stm32_detach_irq,"ax",%progbits
+ 575              		.align	1
+ 576              		.syntax unified
+ 577              		.thumb
+ 578              		.thumb_func
+ 580              	stm32_detach_irq:
+ 581              	.LVL48:
+ 582              	.LFB144:
+ 299:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 583              		.loc 1 299 1 is_stmt 1 view -0
+ 584              		.cfi_startproc
+ 585              		@ args = 0, pretend = 0, frame = 24
+ 586              		@ frame_needed = 0, uses_anonymous_args = 0
+ 299:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 587              		.loc 1 299 1 is_stmt 0 view .LVU158
+ 588 0000 30B5     		push	{r4, r5, lr}
+ 589              	.LCFI8:
+ 590              		.cfi_def_cfa_offset 12
+ 591              		.cfi_offset 4, -12
+ 592              		.cfi_offset 5, -8
+ 593              		.cfi_offset 14, -4
+ 594 0002 87B0     		sub	sp, sp, #28
+ 595              	.LCFI9:
+ 596              		.cfi_def_cfa_offset 40
+ 597 0004 0546     		mov	r5, r0
+ 300:bsp/gpio/drvp_gpio.c ****     if (p == NULL || p->vpin > 15) {
+ 598              		.loc 1 300 5 is_stmt 1 view .LVU159
+ 300:bsp/gpio/drvp_gpio.c ****     if (p == NULL || p->vpin > 15) {
+ 599              		.loc 1 300 22 is_stmt 0 view .LVU160
+ 600 0006 FFF7FEFF 		bl	get_pin
+ 601              	.LVL49:
+ 301:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 602              		.loc 1 301 5 is_stmt 1 view .LVU161
+ 301:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 603              		.loc 1 301 8 is_stmt 0 view .LVU162
+ 604 000a 0028     		cmp	r0, #0
+ 605 000c 3ED0     		beq	.L50
+ 606 000e 0246     		mov	r2, r0
+ 301:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 607              		.loc 1 301 23 discriminator 1 view .LVU163
+ 608 0010 C468     		ldr	r4, [r0, #12]
+ 301:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 609              		.loc 1 301 19 discriminator 1 view .LVU164
+ 610 0012 0F2C     		cmp	r4, #15
+ 611 0014 3DD8     		bhi	.L51
+ 304:bsp/gpio/drvp_gpio.c ****     if (exti_registry[line].pin_index != pin) {
+ 612              		.loc 1 304 5 is_stmt 1 view .LVU165
+ 613              	.LVL50:
+ 305:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;   /* 该 pin 未注册中断 */
+ 614              		.loc 1 305 5 view .LVU166
+ 305:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;   /* 该 pin 未注册中断 */
+ 615              		.loc 1 305 28 is_stmt 0 view .LVU167
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 19
+
+
+ 616 0016 04EB4403 		add	r3, r4, r4, lsl #1
+ 617 001a 2149     		ldr	r1, .L56
+ 618 001c 51F82330 		ldr	r3, [r1, r3, lsl #2]
+ 305:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;   /* 该 pin 未注册中断 */
+ 619              		.loc 1 305 8 view .LVU168
+ 620 0020 AB42     		cmp	r3, r5
+ 621 0022 39D1     		bne	.L52
+ 309:bsp/gpio/drvp_gpio.c **** 
+ 622              		.loc 1 309 5 is_stmt 1 view .LVU169
+ 309:bsp/gpio/drvp_gpio.c **** 
+ 623              		.loc 1 309 9 is_stmt 0 view .LVU170
+ 624 0024 1F48     		ldr	r0, .L56+4
+ 625              	.LVL51:
+ 309:bsp/gpio/drvp_gpio.c **** 
+ 626              		.loc 1 309 9 view .LVU171
+ 627 0026 0368     		ldr	r3, [r0]
+ 309:bsp/gpio/drvp_gpio.c **** 
+ 628              		.loc 1 309 24 view .LVU172
+ 629 0028 0121     		movs	r1, #1
+ 630 002a A140     		lsls	r1, r1, r4
+ 309:bsp/gpio/drvp_gpio.c **** 
+ 631              		.loc 1 309 15 view .LVU173
+ 632 002c 23EA0103 		bic	r3, r3, r1
+ 633 0030 0360     		str	r3, [r0]
+ 312:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 634              		.loc 1 312 5 is_stmt 1 view .LVU174
+ 312:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 635              		.loc 1 312 22 is_stmt 0 view .LVU175
+ 636 0032 01A9     		add	r1, sp, #4
+ 637 0034 0025     		movs	r5, #0
+ 638              	.LVL52:
+ 312:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 639              		.loc 1 312 22 view .LVU176
+ 640 0036 0195     		str	r5, [sp, #4]
+ 641 0038 4D60     		str	r5, [r1, #4]
+ 642 003a 8D60     		str	r5, [r1, #8]
+ 643 003c CD60     		str	r5, [r1, #12]
+ 644 003e 0D61     		str	r5, [r1, #16]
+ 313:bsp/gpio/drvp_gpio.c ****     gi.Mode = GPIO_MODE_INPUT;
+ 645              		.loc 1 313 5 is_stmt 1 view .LVU177
+ 313:bsp/gpio/drvp_gpio.c ****     gi.Mode = GPIO_MODE_INPUT;
+ 646              		.loc 1 313 15 is_stmt 0 view .LVU178
+ 647 0040 138A     		ldrh	r3, [r2, #16]
+ 313:bsp/gpio/drvp_gpio.c ****     gi.Mode = GPIO_MODE_INPUT;
+ 648              		.loc 1 313 12 view .LVU179
+ 649 0042 0193     		str	r3, [sp, #4]
+ 314:bsp/gpio/drvp_gpio.c ****     gi.Pull = GPIO_NOPULL;
+ 650              		.loc 1 314 5 is_stmt 1 view .LVU180
+ 315:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_Init(p->group, &gi);
+ 651              		.loc 1 315 5 view .LVU181
+ 316:bsp/gpio/drvp_gpio.c **** 
+ 652              		.loc 1 316 5 view .LVU182
+ 653 0044 9068     		ldr	r0, [r2, #8]
+ 654 0046 FFF7FEFF 		bl	HAL_GPIO_Init
+ 655              	.LVL53:
+ 318:bsp/gpio/drvp_gpio.c ****     exti_registry[line].cb = NULL;
+ 656              		.loc 1 318 5 view .LVU183
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 20
+
+
+ 318:bsp/gpio/drvp_gpio.c ****     exti_registry[line].cb = NULL;
+ 657              		.loc 1 318 35 is_stmt 0 view .LVU184
+ 658 004a 154A     		ldr	r2, .L56
+ 659 004c 04EB4401 		add	r1, r4, r4, lsl #1
+ 660 0050 02EB8103 		add	r3, r2, r1, lsl #2
+ 661 0054 4FF0FF30 		mov	r0, #-1
+ 662 0058 42F82100 		str	r0, [r2, r1, lsl #2]
+ 319:bsp/gpio/drvp_gpio.c ****     exti_registry[line].args = NULL;
+ 663              		.loc 1 319 5 is_stmt 1 view .LVU185
+ 319:bsp/gpio/drvp_gpio.c ****     exti_registry[line].args = NULL;
+ 664              		.loc 1 319 28 is_stmt 0 view .LVU186
+ 665 005c 5D60     		str	r5, [r3, #4]
+ 320:bsp/gpio/drvp_gpio.c **** 
+ 666              		.loc 1 320 5 is_stmt 1 view .LVU187
+ 320:bsp/gpio/drvp_gpio.c **** 
+ 667              		.loc 1 320 30 is_stmt 0 view .LVU188
+ 668 005e 9D60     		str	r5, [r3, #8]
+ 322:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] > 0) {
+ 669              		.loc 1 322 5 is_stmt 1 view .LVU189
+ 322:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] > 0) {
+ 670              		.loc 1 322 15 is_stmt 0 view .LVU190
+ 671 0060 2046     		mov	r0, r4
+ 672 0062 FFF7FEFF 		bl	line_to_irqn_idx
+ 673              	.LVL54:
+ 323:bsp/gpio/drvp_gpio.c ****         nvic_ref[idx]--;
+ 674              		.loc 1 323 5 is_stmt 1 view .LVU191
+ 323:bsp/gpio/drvp_gpio.c ****         nvic_ref[idx]--;
+ 675              		.loc 1 323 17 is_stmt 0 view .LVU192
+ 676 0066 104B     		ldr	r3, .L56+8
+ 677 0068 1B5C     		ldrb	r3, [r3, r0]	@ zero_extendqisi2
+ 323:bsp/gpio/drvp_gpio.c ****         nvic_ref[idx]--;
+ 678              		.loc 1 323 8 view .LVU193
+ 679 006a 13B1     		cbz	r3, .L49
+ 324:bsp/gpio/drvp_gpio.c ****     }
+ 680              		.loc 1 324 9 is_stmt 1 view .LVU194
+ 324:bsp/gpio/drvp_gpio.c ****     }
+ 681              		.loc 1 324 22 is_stmt 0 view .LVU195
+ 682 006c 013B     		subs	r3, r3, #1
+ 683 006e 0E4A     		ldr	r2, .L56+8
+ 684 0070 1354     		strb	r3, [r2, r0]
+ 685              	.L49:
+ 326:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_DisableIRQ(line_to_irqn(line));
+ 686              		.loc 1 326 5 is_stmt 1 view .LVU196
+ 326:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_DisableIRQ(line_to_irqn(line));
+ 687              		.loc 1 326 17 is_stmt 0 view .LVU197
+ 688 0072 0D4B     		ldr	r3, .L56+8
+ 689 0074 1B5C     		ldrb	r3, [r3, r0]	@ zero_extendqisi2
+ 326:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_DisableIRQ(line_to_irqn(line));
+ 690              		.loc 1 326 8 view .LVU198
+ 691 0076 13B1     		cbz	r3, .L55
+ 329:bsp/gpio/drvp_gpio.c **** }
+ 692              		.loc 1 329 12 view .LVU199
+ 693 0078 0020     		movs	r0, #0
+ 694              	.LVL55:
+ 695              	.L47:
+ 330:bsp/gpio/drvp_gpio.c **** 
+ 696              		.loc 1 330 1 view .LVU200
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 21
+
+
+ 697 007a 07B0     		add	sp, sp, #28
+ 698              	.LCFI10:
+ 699              		.cfi_remember_state
+ 700              		.cfi_def_cfa_offset 12
+ 701              		@ sp needed
+ 702 007c 30BD     		pop	{r4, r5, pc}
+ 703              	.LVL56:
+ 704              	.L55:
+ 705              	.LCFI11:
+ 706              		.cfi_restore_state
+ 327:bsp/gpio/drvp_gpio.c ****     }
+ 707              		.loc 1 327 9 is_stmt 1 view .LVU201
+ 708 007e 2046     		mov	r0, r4
+ 709              	.LVL57:
+ 327:bsp/gpio/drvp_gpio.c ****     }
+ 710              		.loc 1 327 9 is_stmt 0 view .LVU202
+ 711 0080 FFF7FEFF 		bl	line_to_irqn
+ 712              	.LVL58:
+ 327:bsp/gpio/drvp_gpio.c ****     }
+ 713              		.loc 1 327 9 discriminator 1 view .LVU203
+ 714 0084 FFF7FEFF 		bl	HAL_NVIC_DisableIRQ
+ 715              	.LVL59:
+ 329:bsp/gpio/drvp_gpio.c **** }
+ 716              		.loc 1 329 12 view .LVU204
+ 717 0088 0020     		movs	r0, #0
+ 718 008a F6E7     		b	.L47
+ 719              	.LVL60:
+ 720              	.L50:
+ 302:bsp/gpio/drvp_gpio.c ****     }
+ 721              		.loc 1 302 16 view .LVU205
+ 722 008c 4FF0FF30 		mov	r0, #-1
+ 723              	.LVL61:
+ 302:bsp/gpio/drvp_gpio.c ****     }
+ 724              		.loc 1 302 16 view .LVU206
+ 725 0090 F3E7     		b	.L47
+ 726              	.LVL62:
+ 727              	.L51:
+ 302:bsp/gpio/drvp_gpio.c ****     }
+ 728              		.loc 1 302 16 view .LVU207
+ 729 0092 4FF0FF30 		mov	r0, #-1
+ 730              	.LVL63:
+ 302:bsp/gpio/drvp_gpio.c ****     }
+ 731              		.loc 1 302 16 view .LVU208
+ 732 0096 F0E7     		b	.L47
+ 733              	.LVL64:
+ 734              	.L52:
+ 306:bsp/gpio/drvp_gpio.c ****     }
+ 735              		.loc 1 306 16 view .LVU209
+ 736 0098 4FF0FF30 		mov	r0, #-1
+ 737              	.LVL65:
+ 306:bsp/gpio/drvp_gpio.c ****     }
+ 738              		.loc 1 306 16 view .LVU210
+ 739 009c EDE7     		b	.L47
+ 740              	.L57:
+ 741 009e 00BF     		.align	2
+ 742              	.L56:
+ 743 00a0 00000000 		.word	exti_registry
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 22
+
+
+ 744 00a4 003C0140 		.word	1073822720
+ 745 00a8 00000000 		.word	nvic_ref
+ 746              		.cfi_endproc
+ 747              	.LFE144:
+ 749              		.section	.text.stm32_deinit,"ax",%progbits
+ 750              		.align	1
+ 751              		.syntax unified
+ 752              		.thumb
+ 753              		.thumb_func
+ 755              	stm32_deinit:
+ 756              	.LFB138:
+ 170:bsp/gpio/drvp_gpio.c ****     for (int line = 0; line < 16; line++) {
+ 757              		.loc 1 170 1 is_stmt 1 view -0
+ 758              		.cfi_startproc
+ 759              		@ args = 0, pretend = 0, frame = 0
+ 760              		@ frame_needed = 0, uses_anonymous_args = 0
+ 761 0000 10B5     		push	{r4, lr}
+ 762              	.LCFI12:
+ 763              		.cfi_def_cfa_offset 8
+ 764              		.cfi_offset 4, -8
+ 765              		.cfi_offset 14, -4
+ 171:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 766              		.loc 1 171 5 view .LVU212
+ 767              	.LBB9:
+ 171:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 768              		.loc 1 171 10 view .LVU213
+ 769              	.LVL66:
+ 171:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 770              		.loc 1 171 14 is_stmt 0 view .LVU214
+ 771 0002 0024     		movs	r4, #0
+ 171:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 772              		.loc 1 171 5 view .LVU215
+ 773 0004 00E0     		b	.L59
+ 774              	.LVL67:
+ 775              	.L60:
+ 171:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 776              		.loc 1 171 39 is_stmt 1 discriminator 2 view .LVU216
+ 777 0006 0134     		adds	r4, r4, #1
+ 778              	.LVL68:
+ 779              	.L59:
+ 171:bsp/gpio/drvp_gpio.c ****         if (exti_registry[line].pin_index != -1) {
+ 780              		.loc 1 171 29 discriminator 1 view .LVU217
+ 781 0008 0F2C     		cmp	r4, #15
+ 782 000a 0ADC     		bgt	.L63
+ 172:bsp/gpio/drvp_gpio.c ****             (void)stm32_detach_irq(exti_registry[line].pin_index);  /* 前向声明，见下方 */
+ 783              		.loc 1 172 9 view .LVU218
+ 172:bsp/gpio/drvp_gpio.c ****             (void)stm32_detach_irq(exti_registry[line].pin_index);  /* 前向声明，见下方 */
+ 784              		.loc 1 172 32 is_stmt 0 view .LVU219
+ 785 000c 04EB4402 		add	r2, r4, r4, lsl #1
+ 786 0010 9300     		lsls	r3, r2, #2
+ 787 0012 054A     		ldr	r2, .L64
+ 788 0014 D058     		ldr	r0, [r2, r3]
+ 172:bsp/gpio/drvp_gpio.c ****             (void)stm32_detach_irq(exti_registry[line].pin_index);  /* 前向声明，见下方 */
+ 789              		.loc 1 172 12 view .LVU220
+ 790 0016 B0F1FF3F 		cmp	r0, #-1
+ 791 001a F4D0     		beq	.L60
+ 173:bsp/gpio/drvp_gpio.c ****         }
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 23
+
+
+ 792              		.loc 1 173 13 is_stmt 1 view .LVU221
+ 173:bsp/gpio/drvp_gpio.c ****         }
+ 793              		.loc 1 173 19 is_stmt 0 view .LVU222
+ 794 001c FFF7FEFF 		bl	stm32_detach_irq
+ 795              	.LVL69:
+ 796 0020 F1E7     		b	.L60
+ 797              	.L63:
+ 798              	.LBE9:
+ 176:bsp/gpio/drvp_gpio.c **** }
+ 799              		.loc 1 176 5 is_stmt 1 view .LVU223
+ 177:bsp/gpio/drvp_gpio.c **** 
+ 800              		.loc 1 177 1 is_stmt 0 view .LVU224
+ 801 0022 0020     		movs	r0, #0
+ 802 0024 10BD     		pop	{r4, pc}
+ 803              	.LVL70:
+ 804              	.L65:
+ 177:bsp/gpio/drvp_gpio.c **** 
+ 805              		.loc 1 177 1 view .LVU225
+ 806 0026 00BF     		.align	2
+ 807              	.L64:
+ 808 0028 00000000 		.word	exti_registry
+ 809              		.cfi_endproc
+ 810              	.LFE138:
+ 812              		.section	.text.stm32_attach_irq,"ax",%progbits
+ 813              		.align	1
+ 814              		.syntax unified
+ 815              		.thumb
+ 816              		.thumb_func
+ 818              	stm32_attach_irq:
+ 819              	.LVL71:
+ 820              	.LFB143:
+ 252:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 821              		.loc 1 252 1 is_stmt 1 view -0
+ 822              		.cfi_startproc
+ 823              		@ args = 0, pretend = 0, frame = 24
+ 824              		@ frame_needed = 0, uses_anonymous_args = 0
+ 252:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 825              		.loc 1 252 1 is_stmt 0 view .LVU227
+ 826 0000 2DE9F041 		push	{r4, r5, r6, r7, r8, lr}
+ 827              	.LCFI13:
+ 828              		.cfi_def_cfa_offset 24
+ 829              		.cfi_offset 4, -24
+ 830              		.cfi_offset 5, -20
+ 831              		.cfi_offset 6, -16
+ 832              		.cfi_offset 7, -12
+ 833              		.cfi_offset 8, -8
+ 834              		.cfi_offset 14, -4
+ 835 0004 86B0     		sub	sp, sp, #24
+ 836              	.LCFI14:
+ 837              		.cfi_def_cfa_offset 48
+ 838 0006 8046     		mov	r8, r0
+ 839 0008 0D46     		mov	r5, r1
+ 840 000a 1646     		mov	r6, r2
+ 841 000c 1F46     		mov	r7, r3
+ 253:bsp/gpio/drvp_gpio.c ****     if (p == NULL || cb == NULL) {
+ 842              		.loc 1 253 5 is_stmt 1 view .LVU228
+ 253:bsp/gpio/drvp_gpio.c ****     if (p == NULL || cb == NULL) {
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 24
+
+
+ 843              		.loc 1 253 22 is_stmt 0 view .LVU229
+ 844 000e FFF7FEFF 		bl	get_pin
+ 845              	.LVL72:
+ 254:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 846              		.loc 1 254 5 is_stmt 1 view .LVU230
+ 254:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 847              		.loc 1 254 8 is_stmt 0 view .LVU231
+ 848 0012 0028     		cmp	r0, #0
+ 849 0014 4CD0     		beq	.L70
+ 850 0016 0246     		mov	r2, r0
+ 254:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 851              		.loc 1 254 19 discriminator 1 view .LVU232
+ 852 0018 002E     		cmp	r6, #0
+ 853 001a 4CD0     		beq	.L71
+ 257:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 854              		.loc 1 257 5 is_stmt 1 view .LVU233
+ 257:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 855              		.loc 1 257 10 is_stmt 0 view .LVU234
+ 856 001c C468     		ldr	r4, [r0, #12]
+ 257:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 857              		.loc 1 257 8 view .LVU235
+ 858 001e 0F2C     		cmp	r4, #15
+ 859 0020 4CD8     		bhi	.L72
+ 261:bsp/gpio/drvp_gpio.c ****     if (exti_registry[line].pin_index != -1) {
+ 860              		.loc 1 261 5 is_stmt 1 view .LVU236
+ 861              	.LVL73:
+ 262:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_BUSY;       /* 该 EXTI line 已被其它引脚占用 */
+ 862              		.loc 1 262 5 view .LVU237
+ 262:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_BUSY;       /* 该 EXTI line 已被其它引脚占用 */
+ 863              		.loc 1 262 28 is_stmt 0 view .LVU238
+ 864 0022 04EB4403 		add	r3, r4, r4, lsl #1
+ 865 0026 2A49     		ldr	r1, .L79
+ 866 0028 51F82330 		ldr	r3, [r1, r3, lsl #2]
+ 262:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_BUSY;       /* 该 EXTI line 已被其它引脚占用 */
+ 867              		.loc 1 262 8 view .LVU239
+ 868 002c B3F1FF3F 		cmp	r3, #-1
+ 869 0030 47D1     		bne	.L73
+ 266:bsp/gpio/drvp_gpio.c ****     switch (trig) {
+ 870              		.loc 1 266 5 is_stmt 1 view .LVU240
+ 267:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING:         mode = GPIO_MODE_IT_RISING;         break;
+ 871              		.loc 1 267 5 view .LVU241
+ 872 0032 012D     		cmp	r5, #1
+ 873 0034 06D0     		beq	.L74
+ 874 0036 022D     		cmp	r5, #2
+ 875 0038 07D0     		beq	.L75
+ 876 003a 002D     		cmp	r5, #0
+ 877 003c 44D1     		bne	.L76
+ 878 003e 4FF48810 		mov	r0, #1114112
+ 879              	.LVL74:
+ 267:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING:         mode = GPIO_MODE_IT_RISING;         break;
+ 880              		.loc 1 267 5 is_stmt 0 view .LVU242
+ 881 0042 04E0     		b	.L68
+ 882              	.LVL75:
+ 883              	.L74:
+ 269:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING_FALLING: mode = GPIO_MODE_IT_RISING_FALLING; break;
+ 884              		.loc 1 269 48 view .LVU243
+ 885 0044 4FF40410 		mov	r0, #2162688
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 25
+
+
+ 886              	.LVL76:
+ 269:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING_FALLING: mode = GPIO_MODE_IT_RISING_FALLING; break;
+ 887              		.loc 1 269 48 view .LVU244
+ 888 0048 01E0     		b	.L68
+ 889              	.LVL77:
+ 890              	.L75:
+ 270:bsp/gpio/drvp_gpio.c ****         /* STM32F4 的 EXTI 仅支持边沿触发，不支持电平触发 */
+ 891              		.loc 1 270 48 view .LVU245
+ 892 004a 4FF44410 		mov	r0, #3211264
+ 893              	.LVL78:
+ 894              	.L68:
+ 278:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 895              		.loc 1 278 5 is_stmt 1 view .LVU246
+ 278:bsp/gpio/drvp_gpio.c ****     gi.Pin = p->pin_mask;
+ 896              		.loc 1 278 22 is_stmt 0 view .LVU247
+ 897 004e 01A9     		add	r1, sp, #4
+ 898 0050 0023     		movs	r3, #0
+ 899 0052 0193     		str	r3, [sp, #4]
+ 900 0054 4B60     		str	r3, [r1, #4]
+ 901 0056 8B60     		str	r3, [r1, #8]
+ 902 0058 CB60     		str	r3, [r1, #12]
+ 903 005a 0B61     		str	r3, [r1, #16]
+ 279:bsp/gpio/drvp_gpio.c ****     gi.Mode = mode;
+ 904              		.loc 1 279 5 is_stmt 1 view .LVU248
+ 279:bsp/gpio/drvp_gpio.c ****     gi.Mode = mode;
+ 905              		.loc 1 279 15 is_stmt 0 view .LVU249
+ 906 005c 138A     		ldrh	r3, [r2, #16]
+ 279:bsp/gpio/drvp_gpio.c ****     gi.Mode = mode;
+ 907              		.loc 1 279 12 view .LVU250
+ 908 005e 0193     		str	r3, [sp, #4]
+ 280:bsp/gpio/drvp_gpio.c ****     gi.Pull = GPIO_NOPULL;
+ 909              		.loc 1 280 5 is_stmt 1 view .LVU251
+ 280:bsp/gpio/drvp_gpio.c ****     gi.Pull = GPIO_NOPULL;
+ 910              		.loc 1 280 13 is_stmt 0 view .LVU252
+ 911 0060 0290     		str	r0, [sp, #8]
+ 281:bsp/gpio/drvp_gpio.c ****     HAL_GPIO_Init(p->group, &gi);
+ 912              		.loc 1 281 5 is_stmt 1 view .LVU253
+ 282:bsp/gpio/drvp_gpio.c **** 
+ 913              		.loc 1 282 5 view .LVU254
+ 914 0062 9068     		ldr	r0, [r2, #8]
+ 915              	.LVL79:
+ 282:bsp/gpio/drvp_gpio.c **** 
+ 916              		.loc 1 282 5 is_stmt 0 view .LVU255
+ 917 0064 FFF7FEFF 		bl	HAL_GPIO_Init
+ 918              	.LVL80:
+ 284:bsp/gpio/drvp_gpio.c **** 
+ 919              		.loc 1 284 5 is_stmt 1 view .LVU256
+ 284:bsp/gpio/drvp_gpio.c **** 
+ 920              		.loc 1 284 9 is_stmt 0 view .LVU257
+ 921 0068 1A49     		ldr	r1, .L79+4
+ 922 006a 0B68     		ldr	r3, [r1]
+ 284:bsp/gpio/drvp_gpio.c **** 
+ 923              		.loc 1 284 23 view .LVU258
+ 924 006c 0122     		movs	r2, #1
+ 925 006e A240     		lsls	r2, r2, r4
+ 284:bsp/gpio/drvp_gpio.c **** 
+ 926              		.loc 1 284 15 view .LVU259
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 26
+
+
+ 927 0070 1343     		orrs	r3, r3, r2
+ 928 0072 0B60     		str	r3, [r1]
+ 286:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] == 0) {
+ 929              		.loc 1 286 5 is_stmt 1 view .LVU260
+ 286:bsp/gpio/drvp_gpio.c ****     if (nvic_ref[idx] == 0) {
+ 930              		.loc 1 286 15 is_stmt 0 view .LVU261
+ 931 0074 2046     		mov	r0, r4
+ 932 0076 FFF7FEFF 		bl	line_to_irqn_idx
+ 933              	.LVL81:
+ 934 007a 0546     		mov	r5, r0
+ 935              	.LVL82:
+ 287:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_EnableIRQ(line_to_irqn(line));
+ 936              		.loc 1 287 5 is_stmt 1 view .LVU262
+ 287:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_EnableIRQ(line_to_irqn(line));
+ 937              		.loc 1 287 17 is_stmt 0 view .LVU263
+ 938 007c 164B     		ldr	r3, .L79+8
+ 939 007e 1B5C     		ldrb	r3, [r3, r0]	@ zero_extendqisi2
+ 287:bsp/gpio/drvp_gpio.c ****         HAL_NVIC_EnableIRQ(line_to_irqn(line));
+ 940              		.loc 1 287 8 view .LVU264
+ 941 0080 83B1     		cbz	r3, .L78
+ 942              	.LVL83:
+ 943              	.L69:
+ 290:bsp/gpio/drvp_gpio.c **** 
+ 944              		.loc 1 290 5 is_stmt 1 view .LVU265
+ 290:bsp/gpio/drvp_gpio.c **** 
+ 945              		.loc 1 290 13 is_stmt 0 view .LVU266
+ 946 0082 154A     		ldr	r2, .L79+8
+ 947 0084 535D     		ldrb	r3, [r2, r5]	@ zero_extendqisi2
+ 290:bsp/gpio/drvp_gpio.c **** 
+ 948              		.loc 1 290 18 view .LVU267
+ 949 0086 0133     		adds	r3, r3, #1
+ 950 0088 5355     		strb	r3, [r2, r5]
+ 292:bsp/gpio/drvp_gpio.c ****     exti_registry[line].cb = cb;
+ 951              		.loc 1 292 5 is_stmt 1 view .LVU268
+ 292:bsp/gpio/drvp_gpio.c ****     exti_registry[line].cb = cb;
+ 952              		.loc 1 292 35 is_stmt 0 view .LVU269
+ 953 008a 114A     		ldr	r2, .L79
+ 954 008c 04EB4403 		add	r3, r4, r4, lsl #1
+ 955 0090 02EB8301 		add	r1, r2, r3, lsl #2
+ 956 0094 42F82380 		str	r8, [r2, r3, lsl #2]
+ 293:bsp/gpio/drvp_gpio.c ****     exti_registry[line].args = args;
+ 957              		.loc 1 293 5 is_stmt 1 view .LVU270
+ 293:bsp/gpio/drvp_gpio.c ****     exti_registry[line].args = args;
+ 958              		.loc 1 293 28 is_stmt 0 view .LVU271
+ 959 0098 4E60     		str	r6, [r1, #4]
+ 294:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 960              		.loc 1 294 5 is_stmt 1 view .LVU272
+ 294:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 961              		.loc 1 294 30 is_stmt 0 view .LVU273
+ 962 009a 8F60     		str	r7, [r1, #8]
+ 295:bsp/gpio/drvp_gpio.c **** }
+ 963              		.loc 1 295 5 is_stmt 1 view .LVU274
+ 295:bsp/gpio/drvp_gpio.c **** }
+ 964              		.loc 1 295 12 is_stmt 0 view .LVU275
+ 965 009c 0020     		movs	r0, #0
+ 966              	.LVL84:
+ 967              	.L66:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 27
+
+
+ 296:bsp/gpio/drvp_gpio.c **** 
+ 968              		.loc 1 296 1 view .LVU276
+ 969 009e 06B0     		add	sp, sp, #24
+ 970              	.LCFI15:
+ 971              		.cfi_remember_state
+ 972              		.cfi_def_cfa_offset 24
+ 973              		@ sp needed
+ 974 00a0 BDE8F081 		pop	{r4, r5, r6, r7, r8, pc}
+ 975              	.LVL85:
+ 976              	.L78:
+ 977              	.LCFI16:
+ 978              		.cfi_restore_state
+ 288:bsp/gpio/drvp_gpio.c ****     }
+ 979              		.loc 1 288 9 is_stmt 1 view .LVU277
+ 980 00a4 2046     		mov	r0, r4
+ 981              	.LVL86:
+ 288:bsp/gpio/drvp_gpio.c ****     }
+ 982              		.loc 1 288 9 is_stmt 0 view .LVU278
+ 983 00a6 FFF7FEFF 		bl	line_to_irqn
+ 984              	.LVL87:
+ 288:bsp/gpio/drvp_gpio.c ****     }
+ 985              		.loc 1 288 9 discriminator 1 view .LVU279
+ 986 00aa FFF7FEFF 		bl	HAL_NVIC_EnableIRQ
+ 987              	.LVL88:
+ 988 00ae E8E7     		b	.L69
+ 989              	.LVL89:
+ 990              	.L70:
+ 255:bsp/gpio/drvp_gpio.c ****     }
+ 991              		.loc 1 255 16 view .LVU280
+ 992 00b0 4FF0FF30 		mov	r0, #-1
+ 993              	.LVL90:
+ 255:bsp/gpio/drvp_gpio.c ****     }
+ 994              		.loc 1 255 16 view .LVU281
+ 995 00b4 F3E7     		b	.L66
+ 996              	.LVL91:
+ 997              	.L71:
+ 255:bsp/gpio/drvp_gpio.c ****     }
+ 998              		.loc 1 255 16 view .LVU282
+ 999 00b6 4FF0FF30 		mov	r0, #-1
+ 1000              	.LVL92:
+ 255:bsp/gpio/drvp_gpio.c ****     }
+ 1001              		.loc 1 255 16 view .LVU283
+ 1002 00ba F0E7     		b	.L66
+ 1003              	.LVL93:
+ 1004              	.L72:
+ 258:bsp/gpio/drvp_gpio.c ****     }
+ 1005              		.loc 1 258 16 view .LVU284
+ 1006 00bc 4FF0FF30 		mov	r0, #-1
+ 1007              	.LVL94:
+ 258:bsp/gpio/drvp_gpio.c ****     }
+ 1008              		.loc 1 258 16 view .LVU285
+ 1009 00c0 EDE7     		b	.L66
+ 1010              	.LVL95:
+ 1011              	.L73:
+ 263:bsp/gpio/drvp_gpio.c ****     }
+ 1012              		.loc 1 263 16 view .LVU286
+ 1013 00c2 6FF00200 		mvn	r0, #2
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 28
+
+
+ 1014              	.LVL96:
+ 263:bsp/gpio/drvp_gpio.c ****     }
+ 1015              		.loc 1 263 16 view .LVU287
+ 1016 00c6 EAE7     		b	.L66
+ 1017              	.LVL97:
+ 1018              	.L76:
+ 267:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING:         mode = GPIO_MODE_IT_RISING;         break;
+ 1019              		.loc 1 267 5 view .LVU288
+ 1020 00c8 6FF00100 		mvn	r0, #1
+ 1021              	.LVL98:
+ 267:bsp/gpio/drvp_gpio.c ****         case PIN_IRQ_TRIG_RISING:         mode = GPIO_MODE_IT_RISING;         break;
+ 1022              		.loc 1 267 5 view .LVU289
+ 1023 00cc E7E7     		b	.L66
+ 1024              	.L80:
+ 1025 00ce 00BF     		.align	2
+ 1026              	.L79:
+ 1027 00d0 00000000 		.word	exti_registry
+ 1028 00d4 003C0140 		.word	1073822720
+ 1029 00d8 00000000 		.word	nvic_ref
+ 1030              		.cfi_endproc
+ 1031              	.LFE143:
+ 1033              		.section	.text.stm32_toggle,"ax",%progbits
+ 1034              		.align	1
+ 1035              		.syntax unified
+ 1036              		.thumb
+ 1037              		.thumb_func
+ 1039              	stm32_toggle:
+ 1040              	.LVL99:
+ 1041              	.LFB142:
+ 241:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 1042              		.loc 1 241 1 is_stmt 1 view -0
+ 1043              		.cfi_startproc
+ 1044              		@ args = 0, pretend = 0, frame = 0
+ 1045              		@ frame_needed = 0, uses_anonymous_args = 0
+ 241:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 1046              		.loc 1 241 1 is_stmt 0 view .LVU291
+ 1047 0000 08B5     		push	{r3, lr}
+ 1048              	.LCFI17:
+ 1049              		.cfi_def_cfa_offset 8
+ 1050              		.cfi_offset 3, -8
+ 1051              		.cfi_offset 14, -4
+ 242:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 1052              		.loc 1 242 5 is_stmt 1 view .LVU292
+ 242:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 1053              		.loc 1 242 22 is_stmt 0 view .LVU293
+ 1054 0002 FFF7FEFF 		bl	get_pin
+ 1055              	.LVL100:
+ 243:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 1056              		.loc 1 243 5 is_stmt 1 view .LVU294
+ 243:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 1057              		.loc 1 243 8 is_stmt 0 view .LVU295
+ 1058 0006 28B1     		cbz	r0, .L83
+ 246:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 1059              		.loc 1 246 5 is_stmt 1 view .LVU296
+ 1060 0008 018A     		ldrh	r1, [r0, #16]
+ 1061 000a 8068     		ldr	r0, [r0, #8]
+ 1062              	.LVL101:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 29
+
+
+ 246:bsp/gpio/drvp_gpio.c ****     return PIN_OK;
+ 1063              		.loc 1 246 5 is_stmt 0 view .LVU297
+ 1064 000c FFF7FEFF 		bl	HAL_GPIO_TogglePin
+ 1065              	.LVL102:
+ 247:bsp/gpio/drvp_gpio.c **** }
+ 1066              		.loc 1 247 5 is_stmt 1 view .LVU298
+ 247:bsp/gpio/drvp_gpio.c **** }
+ 1067              		.loc 1 247 12 is_stmt 0 view .LVU299
+ 1068 0010 0020     		movs	r0, #0
+ 1069              	.L81:
+ 248:bsp/gpio/drvp_gpio.c **** 
+ 1070              		.loc 1 248 1 view .LVU300
+ 1071 0012 08BD     		pop	{r3, pc}
+ 1072              	.LVL103:
+ 1073              	.L83:
+ 244:bsp/gpio/drvp_gpio.c ****     }
+ 1074              		.loc 1 244 16 view .LVU301
+ 1075 0014 4FF0FF30 		mov	r0, #-1
+ 1076              	.LVL104:
+ 244:bsp/gpio/drvp_gpio.c ****     }
+ 1077              		.loc 1 244 16 view .LVU302
+ 1078 0018 FBE7     		b	.L81
+ 1079              		.cfi_endproc
+ 1080              	.LFE142:
+ 1082              		.section	.text.stm32_read,"ax",%progbits
+ 1083              		.align	1
+ 1084              		.syntax unified
+ 1085              		.thumb
+ 1086              		.thumb_func
+ 1088              	stm32_read:
+ 1089              	.LVL105:
+ 1090              	.LFB141:
+ 231:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 1091              		.loc 1 231 1 is_stmt 1 view -0
+ 1092              		.cfi_startproc
+ 1093              		@ args = 0, pretend = 0, frame = 0
+ 1094              		@ frame_needed = 0, uses_anonymous_args = 0
+ 231:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 1095              		.loc 1 231 1 is_stmt 0 view .LVU304
+ 1096 0000 08B5     		push	{r3, lr}
+ 1097              	.LCFI18:
+ 1098              		.cfi_def_cfa_offset 8
+ 1099              		.cfi_offset 3, -8
+ 1100              		.cfi_offset 14, -4
+ 232:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 1101              		.loc 1 232 5 is_stmt 1 view .LVU305
+ 232:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 1102              		.loc 1 232 22 is_stmt 0 view .LVU306
+ 1103 0002 FFF7FEFF 		bl	get_pin
+ 1104              	.LVL106:
+ 233:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 1105              		.loc 1 233 5 is_stmt 1 view .LVU307
+ 233:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 1106              		.loc 1 233 8 is_stmt 0 view .LVU308
+ 1107 0006 40B1     		cbz	r0, .L87
+ 236:bsp/gpio/drvp_gpio.c ****                ? PIN_LEVEL_HIGH : PIN_LEVEL_LOW;
+ 1108              		.loc 1 236 5 is_stmt 1 view .LVU309
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 30
+
+
+ 236:bsp/gpio/drvp_gpio.c ****                ? PIN_LEVEL_HIGH : PIN_LEVEL_LOW;
+ 1109              		.loc 1 236 13 is_stmt 0 view .LVU310
+ 1110 0008 018A     		ldrh	r1, [r0, #16]
+ 1111 000a 8068     		ldr	r0, [r0, #8]
+ 1112              	.LVL107:
+ 236:bsp/gpio/drvp_gpio.c ****                ? PIN_LEVEL_HIGH : PIN_LEVEL_LOW;
+ 1113              		.loc 1 236 13 view .LVU311
+ 1114 000c FFF7FEFF 		bl	HAL_GPIO_ReadPin
+ 1115              	.LVL108:
+ 237:bsp/gpio/drvp_gpio.c **** }
+ 1116              		.loc 1 237 33 view .LVU312
+ 1117 0010 0128     		cmp	r0, #1
+ 1118 0012 14BF     		ite	ne
+ 1119 0014 0020     		movne	r0, #0
+ 1120 0016 0120     		moveq	r0, #1
+ 1121              	.L85:
+ 238:bsp/gpio/drvp_gpio.c **** 
+ 1122              		.loc 1 238 1 view .LVU313
+ 1123 0018 08BD     		pop	{r3, pc}
+ 1124              	.LVL109:
+ 1125              	.L87:
+ 234:bsp/gpio/drvp_gpio.c ****     }
+ 1126              		.loc 1 234 16 view .LVU314
+ 1127 001a 4FF0FF30 		mov	r0, #-1
+ 1128              	.LVL110:
+ 234:bsp/gpio/drvp_gpio.c ****     }
+ 1129              		.loc 1 234 16 view .LVU315
+ 1130 001e FBE7     		b	.L85
+ 1131              		.cfi_endproc
+ 1132              	.LFE141:
+ 1134              		.section	.text.stm32_write,"ax",%progbits
+ 1135              		.align	1
+ 1136              		.syntax unified
+ 1137              		.thumb
+ 1138              		.thumb_func
+ 1140              	stm32_write:
+ 1141              	.LVL111:
+ 1142              	.LFB140:
+ 220:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 1143              		.loc 1 220 1 is_stmt 1 view -0
+ 1144              		.cfi_startproc
+ 1145              		@ args = 0, pretend = 0, frame = 0
+ 1146              		@ frame_needed = 0, uses_anonymous_args = 0
+ 220:bsp/gpio/drvp_gpio.c ****     const pin_t *p = get_pin(pin);
+ 1147              		.loc 1 220 1 is_stmt 0 view .LVU317
+ 1148 0000 10B5     		push	{r4, lr}
+ 1149              	.LCFI19:
+ 1150              		.cfi_def_cfa_offset 8
+ 1151              		.cfi_offset 4, -8
+ 1152              		.cfi_offset 14, -4
+ 1153 0002 0C46     		mov	r4, r1
+ 221:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 1154              		.loc 1 221 5 is_stmt 1 view .LVU318
+ 221:bsp/gpio/drvp_gpio.c ****     if (p == NULL) {
+ 1155              		.loc 1 221 22 is_stmt 0 view .LVU319
+ 1156 0004 FFF7FEFF 		bl	get_pin
+ 1157              	.LVL112:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 31
+
+
+ 222:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 1158              		.loc 1 222 5 is_stmt 1 view .LVU320
+ 222:bsp/gpio/drvp_gpio.c ****         return PIN_ERR_INVALID;
+ 1159              		.loc 1 222 8 is_stmt 0 view .LVU321
+ 1160 0008 48B1     		cbz	r0, .L91
+ 225:bsp/gpio/drvp_gpio.c ****                       (value == PIN_LEVEL_HIGH) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+ 1161              		.loc 1 225 5 is_stmt 1 view .LVU322
+ 1162 000a 012C     		cmp	r4, #1
+ 1163 000c 14BF     		ite	ne
+ 1164 000e 0022     		movne	r2, #0
+ 1165 0010 0122     		moveq	r2, #1
+ 1166 0012 018A     		ldrh	r1, [r0, #16]
+ 1167 0014 8068     		ldr	r0, [r0, #8]
+ 1168              	.LVL113:
+ 225:bsp/gpio/drvp_gpio.c ****                       (value == PIN_LEVEL_HIGH) ? GPIO_PIN_SET : GPIO_PIN_RESET);
+ 1169              		.loc 1 225 5 is_stmt 0 view .LVU323
+ 1170 0016 FFF7FEFF 		bl	HAL_GPIO_WritePin
+ 1171              	.LVL114:
+ 227:bsp/gpio/drvp_gpio.c **** }
+ 1172              		.loc 1 227 5 is_stmt 1 view .LVU324
+ 227:bsp/gpio/drvp_gpio.c **** }
+ 1173              		.loc 1 227 12 is_stmt 0 view .LVU325
+ 1174 001a 0020     		movs	r0, #0
+ 1175              	.L89:
+ 228:bsp/gpio/drvp_gpio.c **** 
+ 1176              		.loc 1 228 1 view .LVU326
+ 1177 001c 10BD     		pop	{r4, pc}
+ 1178              	.LVL115:
+ 1179              	.L91:
+ 223:bsp/gpio/drvp_gpio.c ****     }
+ 1180              		.loc 1 223 16 view .LVU327
+ 1181 001e 4FF0FF30 		mov	r0, #-1
+ 1182              	.LVL116:
+ 223:bsp/gpio/drvp_gpio.c ****     }
+ 1183              		.loc 1 223 16 view .LVU328
+ 1184 0022 FBE7     		b	.L89
+ 1185              		.cfi_endproc
+ 1186              	.LFE140:
+ 1188              		.section	.text.HAL_GPIO_EXTI_Callback,"ax",%progbits
+ 1189              		.align	1
+ 1190              		.global	HAL_GPIO_EXTI_Callback
+ 1191              		.syntax unified
+ 1192              		.thumb
+ 1193              		.thumb_func
+ 1195              	HAL_GPIO_EXTI_Callback:
+ 1196              	.LVL117:
+ 1197              	.LFB146:
+ 350:bsp/gpio/drvp_gpio.c **** 
+ 351:bsp/gpio/drvp_gpio.c **** /* =========================================================================
+ 352:bsp/gpio/drvp_gpio.c ****  * 5. EXTI 中断回调分发
+ 353:bsp/gpio/drvp_gpio.c ****  *    HAL_GPIO_EXTI_Callback 是 HAL 的弱符号，在此强定义以接管分发。
+ 354:bsp/gpio/drvp_gpio.c ****  *    前提：stm32f4xx_it.c 的各 EXTI_Handler 中调用了 HAL_GPIO_EXTI_IRQHandler。
+ 355:bsp/gpio/drvp_gpio.c ****  * ========================================================================= */
+ 356:bsp/gpio/drvp_gpio.c **** 
+ 357:bsp/gpio/drvp_gpio.c **** void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+ 358:bsp/gpio/drvp_gpio.c **** {
+ 1198              		.loc 1 358 1 is_stmt 1 view -0
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 32
+
+
+ 1199              		.cfi_startproc
+ 1200              		@ args = 0, pretend = 0, frame = 0
+ 1201              		@ frame_needed = 0, uses_anonymous_args = 0
+ 1202              		.loc 1 358 1 is_stmt 0 view .LVU330
+ 1203 0000 08B5     		push	{r3, lr}
+ 1204              	.LCFI20:
+ 1205              		.cfi_def_cfa_offset 8
+ 1206              		.cfi_offset 3, -8
+ 1207              		.cfi_offset 14, -4
+ 359:bsp/gpio/drvp_gpio.c ****     /* 由位掩码反推 line（0~15） */
+ 360:bsp/gpio/drvp_gpio.c ****     uint32_t line = 0;
+ 1208              		.loc 1 360 5 is_stmt 1 view .LVU331
+ 1209              	.LVL118:
+ 361:bsp/gpio/drvp_gpio.c ****     uint16_t m = GPIO_Pin;
+ 1210              		.loc 1 361 5 view .LVU332
+ 362:bsp/gpio/drvp_gpio.c ****     while (m > 1U) {
+ 1211              		.loc 1 362 5 view .LVU333
+ 360:bsp/gpio/drvp_gpio.c ****     uint16_t m = GPIO_Pin;
+ 1212              		.loc 1 360 14 is_stmt 0 view .LVU334
+ 1213 0002 0023     		movs	r3, #0
+ 1214              		.loc 1 362 11 view .LVU335
+ 1215 0004 01E0     		b	.L94
+ 1216              	.LVL119:
+ 1217              	.L95:
+ 363:bsp/gpio/drvp_gpio.c ****         m >>= 1;
+ 1218              		.loc 1 363 9 is_stmt 1 view .LVU336
+ 1219              		.loc 1 363 11 is_stmt 0 view .LVU337
+ 1220 0006 4008     		lsrs	r0, r0, #1
+ 1221              	.LVL120:
+ 364:bsp/gpio/drvp_gpio.c ****         line++;
+ 1222              		.loc 1 364 9 is_stmt 1 view .LVU338
+ 1223              		.loc 1 364 13 is_stmt 0 view .LVU339
+ 1224 0008 0133     		adds	r3, r3, #1
+ 1225              	.LVL121:
+ 1226              	.L94:
+ 362:bsp/gpio/drvp_gpio.c ****         m >>= 1;
+ 1227              		.loc 1 362 14 is_stmt 1 view .LVU340
+ 1228 000a 0128     		cmp	r0, #1
+ 1229 000c FBD8     		bhi	.L95
+ 365:bsp/gpio/drvp_gpio.c ****     }
+ 366:bsp/gpio/drvp_gpio.c ****     if (line < 16 && exti_registry[line].cb != NULL) {
+ 1230              		.loc 1 366 5 view .LVU341
+ 1231              		.loc 1 366 8 is_stmt 0 view .LVU342
+ 1232 000e 0F2B     		cmp	r3, #15
+ 1233 0010 0DD8     		bhi	.L93
+ 1234              		.loc 1 366 41 discriminator 1 view .LVU343
+ 1235 0012 03EB4301 		add	r1, r3, r3, lsl #1
+ 1236 0016 064A     		ldr	r2, .L98
+ 1237 0018 02EB8102 		add	r2, r2, r1, lsl #2
+ 1238 001c 5168     		ldr	r1, [r2, #4]
+ 1239              		.loc 1 366 19 discriminator 1 view .LVU344
+ 1240 001e 31B1     		cbz	r1, .L93
+ 367:bsp/gpio/drvp_gpio.c ****         exti_registry[line].cb(exti_registry[line].args);
+ 1241              		.loc 1 367 9 is_stmt 1 view .LVU345
+ 1242 0020 03EB4303 		add	r3, r3, r3, lsl #1
+ 1243              	.LVL122:
+ 1244              		.loc 1 367 9 is_stmt 0 view .LVU346
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 33
+
+
+ 1245 0024 024A     		ldr	r2, .L98
+ 1246 0026 02EB8303 		add	r3, r2, r3, lsl #2
+ 1247 002a 9868     		ldr	r0, [r3, #8]
+ 1248              	.LVL123:
+ 1249              		.loc 1 367 9 view .LVU347
+ 1250 002c 8847     		blx	r1
+ 1251              	.LVL124:
+ 1252              	.L93:
+ 368:bsp/gpio/drvp_gpio.c ****     }
+ 369:bsp/gpio/drvp_gpio.c **** }
+ 1253              		.loc 1 369 1 view .LVU348
+ 1254 002e 08BD     		pop	{r3, pc}
+ 1255              	.L99:
+ 1256              		.align	2
+ 1257              	.L98:
+ 1258 0030 00000000 		.word	exti_registry
+ 1259              		.cfi_endproc
+ 1260              	.LFE146:
+ 1262              		.global	drvp_gpio
+ 1263              		.section	.rodata.drvp_gpio,"a"
+ 1264              		.align	2
+ 1267              	drvp_gpio:
+ 1268 0000 00000000 		.word	stm32_init
+ 1269 0004 00000000 		.word	stm32_deinit
+ 1270 0008 00000000 		.word	stm32_set_mode
+ 1271 000c 00000000 		.word	stm32_write
+ 1272 0010 00000000 		.word	stm32_read
+ 1273 0014 00000000 		.word	stm32_toggle
+ 1274 0018 00000000 		.word	stm32_attach_irq
+ 1275 001c 00000000 		.word	stm32_detach_irq
+ 1276 0020 00000000 		.word	stm32_irq_enable
+ 1277              		.section	.bss.nvic_ref,"aw",%nobits
+ 1278              		.align	2
+ 1281              	nvic_ref:
+ 1282 0000 00000000 		.space	7
+ 1282      000000
+ 1283              		.section	.bss.exti_registry,"aw",%nobits
+ 1284              		.align	2
+ 1287              	exti_registry:
+ 1288 0000 00000000 		.space	192
+ 1288      00000000 
+ 1288      00000000 
+ 1288      00000000 
+ 1288      00000000 
+ 1289              		.section	.rodata.str1.4,"aMS",%progbits,1
+ 1290              		.align	2
+ 1291              	.LC0:
+ 1292 0000 4E6F5069 		.ascii	"NoPin\000"
+ 1292      6E00
+ 1293 0006 0000     		.align	2
+ 1294              	.LC1:
+ 1295 0008 50413000 		.ascii	"PA0\000"
+ 1296              		.align	2
+ 1297              	.LC2:
+ 1298 000c 50413100 		.ascii	"PA1\000"
+ 1299              		.align	2
+ 1300              	.LC3:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 34
+
+
+ 1301 0010 50413200 		.ascii	"PA2\000"
+ 1302              		.align	2
+ 1303              	.LC4:
+ 1304 0014 50413300 		.ascii	"PA3\000"
+ 1305              		.align	2
+ 1306              	.LC5:
+ 1307 0018 50413400 		.ascii	"PA4\000"
+ 1308              		.align	2
+ 1309              	.LC6:
+ 1310 001c 50413500 		.ascii	"PA5\000"
+ 1311              		.align	2
+ 1312              	.LC7:
+ 1313 0020 50413600 		.ascii	"PA6\000"
+ 1314              		.align	2
+ 1315              	.LC8:
+ 1316 0024 50413700 		.ascii	"PA7\000"
+ 1317              		.align	2
+ 1318              	.LC9:
+ 1319 0028 50413800 		.ascii	"PA8\000"
+ 1320              		.align	2
+ 1321              	.LC10:
+ 1322 002c 50413900 		.ascii	"PA9\000"
+ 1323              		.align	2
+ 1324              	.LC11:
+ 1325 0030 50413130 		.ascii	"PA10\000"
+ 1325      00
+ 1326 0035 000000   		.align	2
+ 1327              	.LC12:
+ 1328 0038 50413131 		.ascii	"PA11\000"
+ 1328      00
+ 1329 003d 000000   		.align	2
+ 1330              	.LC13:
+ 1331 0040 50413132 		.ascii	"PA12\000"
+ 1331      00
+ 1332 0045 000000   		.align	2
+ 1333              	.LC14:
+ 1334 0048 50413133 		.ascii	"PA13\000"
+ 1334      00
+ 1335 004d 000000   		.align	2
+ 1336              	.LC15:
+ 1337 0050 50413134 		.ascii	"PA14\000"
+ 1337      00
+ 1338 0055 000000   		.align	2
+ 1339              	.LC16:
+ 1340 0058 50413135 		.ascii	"PA15\000"
+ 1340      00
+ 1341 005d 000000   		.align	2
+ 1342              	.LC17:
+ 1343 0060 50423000 		.ascii	"PB0\000"
+ 1344              		.align	2
+ 1345              	.LC18:
+ 1346 0064 50423100 		.ascii	"PB1\000"
+ 1347              		.align	2
+ 1348              	.LC19:
+ 1349 0068 50423200 		.ascii	"PB2\000"
+ 1350              		.align	2
+ 1351              	.LC20:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 35
+
+
+ 1352 006c 50423300 		.ascii	"PB3\000"
+ 1353              		.align	2
+ 1354              	.LC21:
+ 1355 0070 50423400 		.ascii	"PB4\000"
+ 1356              		.align	2
+ 1357              	.LC22:
+ 1358 0074 50423500 		.ascii	"PB5\000"
+ 1359              		.align	2
+ 1360              	.LC23:
+ 1361 0078 50423600 		.ascii	"PB6\000"
+ 1362              		.align	2
+ 1363              	.LC24:
+ 1364 007c 50423700 		.ascii	"PB7\000"
+ 1365              		.align	2
+ 1366              	.LC25:
+ 1367 0080 50423800 		.ascii	"PB8\000"
+ 1368              		.align	2
+ 1369              	.LC26:
+ 1370 0084 50423900 		.ascii	"PB9\000"
+ 1371              		.align	2
+ 1372              	.LC27:
+ 1373 0088 50423130 		.ascii	"PB10\000"
+ 1373      00
+ 1374 008d 000000   		.align	2
+ 1375              	.LC28:
+ 1376 0090 50423131 		.ascii	"PB11\000"
+ 1376      00
+ 1377 0095 000000   		.align	2
+ 1378              	.LC29:
+ 1379 0098 50423132 		.ascii	"PB12\000"
+ 1379      00
+ 1380 009d 000000   		.align	2
+ 1381              	.LC30:
+ 1382 00a0 50423133 		.ascii	"PB13\000"
+ 1382      00
+ 1383 00a5 000000   		.align	2
+ 1384              	.LC31:
+ 1385 00a8 50423134 		.ascii	"PB14\000"
+ 1385      00
+ 1386 00ad 000000   		.align	2
+ 1387              	.LC32:
+ 1388 00b0 50423135 		.ascii	"PB15\000"
+ 1388      00
+ 1389 00b5 000000   		.align	2
+ 1390              	.LC33:
+ 1391 00b8 50433000 		.ascii	"PC0\000"
+ 1392              		.align	2
+ 1393              	.LC34:
+ 1394 00bc 50433100 		.ascii	"PC1\000"
+ 1395              		.align	2
+ 1396              	.LC35:
+ 1397 00c0 50433200 		.ascii	"PC2\000"
+ 1398              		.align	2
+ 1399              	.LC36:
+ 1400 00c4 50433300 		.ascii	"PC3\000"
+ 1401              		.align	2
+ 1402              	.LC37:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 36
+
+
+ 1403 00c8 50433400 		.ascii	"PC4\000"
+ 1404              		.align	2
+ 1405              	.LC38:
+ 1406 00cc 50433500 		.ascii	"PC5\000"
+ 1407              		.align	2
+ 1408              	.LC39:
+ 1409 00d0 50433600 		.ascii	"PC6\000"
+ 1410              		.align	2
+ 1411              	.LC40:
+ 1412 00d4 50433700 		.ascii	"PC7\000"
+ 1413              		.align	2
+ 1414              	.LC41:
+ 1415 00d8 50433800 		.ascii	"PC8\000"
+ 1416              		.align	2
+ 1417              	.LC42:
+ 1418 00dc 50433900 		.ascii	"PC9\000"
+ 1419              		.align	2
+ 1420              	.LC43:
+ 1421 00e0 50433130 		.ascii	"PC10\000"
+ 1421      00
+ 1422 00e5 000000   		.align	2
+ 1423              	.LC44:
+ 1424 00e8 50433131 		.ascii	"PC11\000"
+ 1424      00
+ 1425 00ed 000000   		.align	2
+ 1426              	.LC45:
+ 1427 00f0 50433132 		.ascii	"PC12\000"
+ 1427      00
+ 1428 00f5 000000   		.align	2
+ 1429              	.LC46:
+ 1430 00f8 50433133 		.ascii	"PC13\000"
+ 1430      00
+ 1431 00fd 000000   		.align	2
+ 1432              	.LC47:
+ 1433 0100 50433134 		.ascii	"PC14\000"
+ 1433      00
+ 1434 0105 000000   		.align	2
+ 1435              	.LC48:
+ 1436 0108 50433135 		.ascii	"PC15\000"
+ 1436      00
+ 1437 010d 000000   		.align	2
+ 1438              	.LC49:
+ 1439 0110 50443000 		.ascii	"PD0\000"
+ 1440              		.align	2
+ 1441              	.LC50:
+ 1442 0114 50443100 		.ascii	"PD1\000"
+ 1443              		.align	2
+ 1444              	.LC51:
+ 1445 0118 50443200 		.ascii	"PD2\000"
+ 1446              		.align	2
+ 1447              	.LC52:
+ 1448 011c 50443300 		.ascii	"PD3\000"
+ 1449              		.align	2
+ 1450              	.LC53:
+ 1451 0120 50443400 		.ascii	"PD4\000"
+ 1452              		.align	2
+ 1453              	.LC54:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 37
+
+
+ 1454 0124 50443500 		.ascii	"PD5\000"
+ 1455              		.align	2
+ 1456              	.LC55:
+ 1457 0128 50443600 		.ascii	"PD6\000"
+ 1458              		.align	2
+ 1459              	.LC56:
+ 1460 012c 50443700 		.ascii	"PD7\000"
+ 1461              		.align	2
+ 1462              	.LC57:
+ 1463 0130 50443800 		.ascii	"PD8\000"
+ 1464              		.align	2
+ 1465              	.LC58:
+ 1466 0134 50443900 		.ascii	"PD9\000"
+ 1467              		.align	2
+ 1468              	.LC59:
+ 1469 0138 50443130 		.ascii	"PD10\000"
+ 1469      00
+ 1470 013d 000000   		.align	2
+ 1471              	.LC60:
+ 1472 0140 50443131 		.ascii	"PD11\000"
+ 1472      00
+ 1473 0145 000000   		.align	2
+ 1474              	.LC61:
+ 1475 0148 50443132 		.ascii	"PD12\000"
+ 1475      00
+ 1476 014d 000000   		.align	2
+ 1477              	.LC62:
+ 1478 0150 50443133 		.ascii	"PD13\000"
+ 1478      00
+ 1479 0155 000000   		.align	2
+ 1480              	.LC63:
+ 1481 0158 50443134 		.ascii	"PD14\000"
+ 1481      00
+ 1482 015d 000000   		.align	2
+ 1483              	.LC64:
+ 1484 0160 50443135 		.ascii	"PD15\000"
+ 1484      00
+ 1485 0165 000000   		.align	2
+ 1486              	.LC65:
+ 1487 0168 50453000 		.ascii	"PE0\000"
+ 1488              		.align	2
+ 1489              	.LC66:
+ 1490 016c 50453100 		.ascii	"PE1\000"
+ 1491              		.align	2
+ 1492              	.LC67:
+ 1493 0170 50453200 		.ascii	"PE2\000"
+ 1494              		.align	2
+ 1495              	.LC68:
+ 1496 0174 50453300 		.ascii	"PE3\000"
+ 1497              		.align	2
+ 1498              	.LC69:
+ 1499 0178 50453400 		.ascii	"PE4\000"
+ 1500              		.align	2
+ 1501              	.LC70:
+ 1502 017c 50453500 		.ascii	"PE5\000"
+ 1503              		.align	2
+ 1504              	.LC71:
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 38
+
+
+ 1505 0180 50453600 		.ascii	"PE6\000"
+ 1506              		.align	2
+ 1507              	.LC72:
+ 1508 0184 50453700 		.ascii	"PE7\000"
+ 1509              		.align	2
+ 1510              	.LC73:
+ 1511 0188 50453800 		.ascii	"PE8\000"
+ 1512              		.align	2
+ 1513              	.LC74:
+ 1514 018c 50453900 		.ascii	"PE9\000"
+ 1515              		.align	2
+ 1516              	.LC75:
+ 1517 0190 50453130 		.ascii	"PE10\000"
+ 1517      00
+ 1518 0195 000000   		.align	2
+ 1519              	.LC76:
+ 1520 0198 50453131 		.ascii	"PE11\000"
+ 1520      00
+ 1521 019d 000000   		.align	2
+ 1522              	.LC77:
+ 1523 01a0 50453132 		.ascii	"PE12\000"
+ 1523      00
+ 1524 01a5 000000   		.align	2
+ 1525              	.LC78:
+ 1526 01a8 50453133 		.ascii	"PE13\000"
+ 1526      00
+ 1527 01ad 000000   		.align	2
+ 1528              	.LC79:
+ 1529 01b0 50453134 		.ascii	"PE14\000"
+ 1529      00
+ 1530 01b5 000000   		.align	2
+ 1531              	.LC80:
+ 1532 01b8 50453135 		.ascii	"PE15\000"
+ 1532      00
+ 1533              		.section	.rodata.pin_map,"a"
+ 1534              		.align	2
+ 1537              	pin_map:
+ 1538 0000 00000000 		.word	0
+ 1539 0004 00000000 		.word	.LC0
+ 1540 0008 00000000 		.word	0
+ 1541 000c 00000000 		.word	0
+ 1542 0010 0100     		.short	1
+ 1543 0012 0000     		.space	2
+ 1544 0014 01000000 		.word	1
+ 1545 0018 08000000 		.word	.LC1
+ 1546 001c 00000240 		.word	1073872896
+ 1547 0020 00000000 		.word	0
+ 1548 0024 0100     		.short	1
+ 1549 0026 0000     		.space	2
+ 1550 0028 02000000 		.word	2
+ 1551 002c 0C000000 		.word	.LC2
+ 1552 0030 00000240 		.word	1073872896
+ 1553 0034 01000000 		.word	1
+ 1554 0038 0200     		.short	2
+ 1555 003a 0000     		.space	2
+ 1556 003c 03000000 		.word	3
+ 1557 0040 10000000 		.word	.LC3
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 39
+
+
+ 1558 0044 00000240 		.word	1073872896
+ 1559 0048 02000000 		.word	2
+ 1560 004c 0400     		.short	4
+ 1561 004e 0000     		.space	2
+ 1562 0050 04000000 		.word	4
+ 1563 0054 14000000 		.word	.LC4
+ 1564 0058 00000240 		.word	1073872896
+ 1565 005c 03000000 		.word	3
+ 1566 0060 0800     		.short	8
+ 1567 0062 0000     		.space	2
+ 1568 0064 05000000 		.word	5
+ 1569 0068 18000000 		.word	.LC5
+ 1570 006c 00000240 		.word	1073872896
+ 1571 0070 04000000 		.word	4
+ 1572 0074 1000     		.short	16
+ 1573 0076 0000     		.space	2
+ 1574 0078 06000000 		.word	6
+ 1575 007c 1C000000 		.word	.LC6
+ 1576 0080 00000240 		.word	1073872896
+ 1577 0084 05000000 		.word	5
+ 1578 0088 2000     		.short	32
+ 1579 008a 0000     		.space	2
+ 1580 008c 07000000 		.word	7
+ 1581 0090 20000000 		.word	.LC7
+ 1582 0094 00000240 		.word	1073872896
+ 1583 0098 06000000 		.word	6
+ 1584 009c 4000     		.short	64
+ 1585 009e 0000     		.space	2
+ 1586 00a0 08000000 		.word	8
+ 1587 00a4 24000000 		.word	.LC8
+ 1588 00a8 00000240 		.word	1073872896
+ 1589 00ac 07000000 		.word	7
+ 1590 00b0 8000     		.short	128
+ 1591 00b2 0000     		.space	2
+ 1592 00b4 09000000 		.word	9
+ 1593 00b8 28000000 		.word	.LC9
+ 1594 00bc 00000240 		.word	1073872896
+ 1595 00c0 08000000 		.word	8
+ 1596 00c4 0001     		.short	256
+ 1597 00c6 0000     		.space	2
+ 1598 00c8 0A000000 		.word	10
+ 1599 00cc 2C000000 		.word	.LC10
+ 1600 00d0 00000240 		.word	1073872896
+ 1601 00d4 09000000 		.word	9
+ 1602 00d8 0002     		.short	512
+ 1603 00da 0000     		.space	2
+ 1604 00dc 0B000000 		.word	11
+ 1605 00e0 30000000 		.word	.LC11
+ 1606 00e4 00000240 		.word	1073872896
+ 1607 00e8 0A000000 		.word	10
+ 1608 00ec 0004     		.short	1024
+ 1609 00ee 0000     		.space	2
+ 1610 00f0 0C000000 		.word	12
+ 1611 00f4 38000000 		.word	.LC12
+ 1612 00f8 00000240 		.word	1073872896
+ 1613 00fc 0B000000 		.word	11
+ 1614 0100 0008     		.short	2048
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 40
+
+
+ 1615 0102 0000     		.space	2
+ 1616 0104 0D000000 		.word	13
+ 1617 0108 40000000 		.word	.LC13
+ 1618 010c 00000240 		.word	1073872896
+ 1619 0110 0C000000 		.word	12
+ 1620 0114 0010     		.short	4096
+ 1621 0116 0000     		.space	2
+ 1622 0118 0E000000 		.word	14
+ 1623 011c 48000000 		.word	.LC14
+ 1624 0120 00000240 		.word	1073872896
+ 1625 0124 0D000000 		.word	13
+ 1626 0128 0020     		.short	8192
+ 1627 012a 0000     		.space	2
+ 1628 012c 0F000000 		.word	15
+ 1629 0130 50000000 		.word	.LC15
+ 1630 0134 00000240 		.word	1073872896
+ 1631 0138 0E000000 		.word	14
+ 1632 013c 0040     		.short	16384
+ 1633 013e 0000     		.space	2
+ 1634 0140 10000000 		.word	16
+ 1635 0144 58000000 		.word	.LC16
+ 1636 0148 00000240 		.word	1073872896
+ 1637 014c 0F000000 		.word	15
+ 1638 0150 0080     		.short	-32768
+ 1639 0152 0000     		.space	2
+ 1640 0154 11000000 		.word	17
+ 1641 0158 60000000 		.word	.LC17
+ 1642 015c 00040240 		.word	1073873920
+ 1643 0160 00000000 		.word	0
+ 1644 0164 0100     		.short	1
+ 1645 0166 0000     		.space	2
+ 1646 0168 12000000 		.word	18
+ 1647 016c 64000000 		.word	.LC18
+ 1648 0170 00040240 		.word	1073873920
+ 1649 0174 01000000 		.word	1
+ 1650 0178 0200     		.short	2
+ 1651 017a 0000     		.space	2
+ 1652 017c 13000000 		.word	19
+ 1653 0180 68000000 		.word	.LC19
+ 1654 0184 00040240 		.word	1073873920
+ 1655 0188 02000000 		.word	2
+ 1656 018c 0400     		.short	4
+ 1657 018e 0000     		.space	2
+ 1658 0190 14000000 		.word	20
+ 1659 0194 6C000000 		.word	.LC20
+ 1660 0198 00040240 		.word	1073873920
+ 1661 019c 03000000 		.word	3
+ 1662 01a0 0800     		.short	8
+ 1663 01a2 0000     		.space	2
+ 1664 01a4 15000000 		.word	21
+ 1665 01a8 70000000 		.word	.LC21
+ 1666 01ac 00040240 		.word	1073873920
+ 1667 01b0 04000000 		.word	4
+ 1668 01b4 1000     		.short	16
+ 1669 01b6 0000     		.space	2
+ 1670 01b8 16000000 		.word	22
+ 1671 01bc 74000000 		.word	.LC22
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 41
+
+
+ 1672 01c0 00040240 		.word	1073873920
+ 1673 01c4 05000000 		.word	5
+ 1674 01c8 2000     		.short	32
+ 1675 01ca 0000     		.space	2
+ 1676 01cc 17000000 		.word	23
+ 1677 01d0 78000000 		.word	.LC23
+ 1678 01d4 00040240 		.word	1073873920
+ 1679 01d8 06000000 		.word	6
+ 1680 01dc 4000     		.short	64
+ 1681 01de 0000     		.space	2
+ 1682 01e0 18000000 		.word	24
+ 1683 01e4 7C000000 		.word	.LC24
+ 1684 01e8 00040240 		.word	1073873920
+ 1685 01ec 07000000 		.word	7
+ 1686 01f0 8000     		.short	128
+ 1687 01f2 0000     		.space	2
+ 1688 01f4 19000000 		.word	25
+ 1689 01f8 80000000 		.word	.LC25
+ 1690 01fc 00040240 		.word	1073873920
+ 1691 0200 08000000 		.word	8
+ 1692 0204 0001     		.short	256
+ 1693 0206 0000     		.space	2
+ 1694 0208 1A000000 		.word	26
+ 1695 020c 84000000 		.word	.LC26
+ 1696 0210 00040240 		.word	1073873920
+ 1697 0214 09000000 		.word	9
+ 1698 0218 0002     		.short	512
+ 1699 021a 0000     		.space	2
+ 1700 021c 1B000000 		.word	27
+ 1701 0220 88000000 		.word	.LC27
+ 1702 0224 00040240 		.word	1073873920
+ 1703 0228 0A000000 		.word	10
+ 1704 022c 0004     		.short	1024
+ 1705 022e 0000     		.space	2
+ 1706 0230 1C000000 		.word	28
+ 1707 0234 90000000 		.word	.LC28
+ 1708 0238 00040240 		.word	1073873920
+ 1709 023c 0B000000 		.word	11
+ 1710 0240 0008     		.short	2048
+ 1711 0242 0000     		.space	2
+ 1712 0244 1D000000 		.word	29
+ 1713 0248 98000000 		.word	.LC29
+ 1714 024c 00040240 		.word	1073873920
+ 1715 0250 0C000000 		.word	12
+ 1716 0254 0010     		.short	4096
+ 1717 0256 0000     		.space	2
+ 1718 0258 1E000000 		.word	30
+ 1719 025c A0000000 		.word	.LC30
+ 1720 0260 00040240 		.word	1073873920
+ 1721 0264 0D000000 		.word	13
+ 1722 0268 0020     		.short	8192
+ 1723 026a 0000     		.space	2
+ 1724 026c 1F000000 		.word	31
+ 1725 0270 A8000000 		.word	.LC31
+ 1726 0274 00040240 		.word	1073873920
+ 1727 0278 0E000000 		.word	14
+ 1728 027c 0040     		.short	16384
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 42
+
+
+ 1729 027e 0000     		.space	2
+ 1730 0280 20000000 		.word	32
+ 1731 0284 B0000000 		.word	.LC32
+ 1732 0288 00040240 		.word	1073873920
+ 1733 028c 0F000000 		.word	15
+ 1734 0290 0080     		.short	-32768
+ 1735 0292 0000     		.space	2
+ 1736 0294 21000000 		.word	33
+ 1737 0298 B8000000 		.word	.LC33
+ 1738 029c 00080240 		.word	1073874944
+ 1739 02a0 00000000 		.word	0
+ 1740 02a4 0100     		.short	1
+ 1741 02a6 0000     		.space	2
+ 1742 02a8 22000000 		.word	34
+ 1743 02ac BC000000 		.word	.LC34
+ 1744 02b0 00080240 		.word	1073874944
+ 1745 02b4 01000000 		.word	1
+ 1746 02b8 0200     		.short	2
+ 1747 02ba 0000     		.space	2
+ 1748 02bc 23000000 		.word	35
+ 1749 02c0 C0000000 		.word	.LC35
+ 1750 02c4 00080240 		.word	1073874944
+ 1751 02c8 02000000 		.word	2
+ 1752 02cc 0400     		.short	4
+ 1753 02ce 0000     		.space	2
+ 1754 02d0 24000000 		.word	36
+ 1755 02d4 C4000000 		.word	.LC36
+ 1756 02d8 00080240 		.word	1073874944
+ 1757 02dc 03000000 		.word	3
+ 1758 02e0 0800     		.short	8
+ 1759 02e2 0000     		.space	2
+ 1760 02e4 25000000 		.word	37
+ 1761 02e8 C8000000 		.word	.LC37
+ 1762 02ec 00080240 		.word	1073874944
+ 1763 02f0 04000000 		.word	4
+ 1764 02f4 1000     		.short	16
+ 1765 02f6 0000     		.space	2
+ 1766 02f8 26000000 		.word	38
+ 1767 02fc CC000000 		.word	.LC38
+ 1768 0300 00080240 		.word	1073874944
+ 1769 0304 05000000 		.word	5
+ 1770 0308 2000     		.short	32
+ 1771 030a 0000     		.space	2
+ 1772 030c 27000000 		.word	39
+ 1773 0310 D0000000 		.word	.LC39
+ 1774 0314 00080240 		.word	1073874944
+ 1775 0318 06000000 		.word	6
+ 1776 031c 4000     		.short	64
+ 1777 031e 0000     		.space	2
+ 1778 0320 28000000 		.word	40
+ 1779 0324 D4000000 		.word	.LC40
+ 1780 0328 00080240 		.word	1073874944
+ 1781 032c 07000000 		.word	7
+ 1782 0330 8000     		.short	128
+ 1783 0332 0000     		.space	2
+ 1784 0334 29000000 		.word	41
+ 1785 0338 D8000000 		.word	.LC41
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 43
+
+
+ 1786 033c 00080240 		.word	1073874944
+ 1787 0340 08000000 		.word	8
+ 1788 0344 0001     		.short	256
+ 1789 0346 0000     		.space	2
+ 1790 0348 2A000000 		.word	42
+ 1791 034c DC000000 		.word	.LC42
+ 1792 0350 00080240 		.word	1073874944
+ 1793 0354 09000000 		.word	9
+ 1794 0358 0002     		.short	512
+ 1795 035a 0000     		.space	2
+ 1796 035c 2B000000 		.word	43
+ 1797 0360 E0000000 		.word	.LC43
+ 1798 0364 00080240 		.word	1073874944
+ 1799 0368 0A000000 		.word	10
+ 1800 036c 0004     		.short	1024
+ 1801 036e 0000     		.space	2
+ 1802 0370 2C000000 		.word	44
+ 1803 0374 E8000000 		.word	.LC44
+ 1804 0378 00080240 		.word	1073874944
+ 1805 037c 0B000000 		.word	11
+ 1806 0380 0008     		.short	2048
+ 1807 0382 0000     		.space	2
+ 1808 0384 2D000000 		.word	45
+ 1809 0388 F0000000 		.word	.LC45
+ 1810 038c 00080240 		.word	1073874944
+ 1811 0390 0C000000 		.word	12
+ 1812 0394 0010     		.short	4096
+ 1813 0396 0000     		.space	2
+ 1814 0398 2E000000 		.word	46
+ 1815 039c F8000000 		.word	.LC46
+ 1816 03a0 00080240 		.word	1073874944
+ 1817 03a4 0D000000 		.word	13
+ 1818 03a8 0020     		.short	8192
+ 1819 03aa 0000     		.space	2
+ 1820 03ac 2F000000 		.word	47
+ 1821 03b0 00010000 		.word	.LC47
+ 1822 03b4 00080240 		.word	1073874944
+ 1823 03b8 0E000000 		.word	14
+ 1824 03bc 0040     		.short	16384
+ 1825 03be 0000     		.space	2
+ 1826 03c0 30000000 		.word	48
+ 1827 03c4 08010000 		.word	.LC48
+ 1828 03c8 00080240 		.word	1073874944
+ 1829 03cc 0F000000 		.word	15
+ 1830 03d0 0080     		.short	-32768
+ 1831 03d2 0000     		.space	2
+ 1832 03d4 31000000 		.word	49
+ 1833 03d8 10010000 		.word	.LC49
+ 1834 03dc 000C0240 		.word	1073875968
+ 1835 03e0 00000000 		.word	0
+ 1836 03e4 0100     		.short	1
+ 1837 03e6 0000     		.space	2
+ 1838 03e8 32000000 		.word	50
+ 1839 03ec 14010000 		.word	.LC50
+ 1840 03f0 000C0240 		.word	1073875968
+ 1841 03f4 01000000 		.word	1
+ 1842 03f8 0200     		.short	2
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 44
+
+
+ 1843 03fa 0000     		.space	2
+ 1844 03fc 33000000 		.word	51
+ 1845 0400 18010000 		.word	.LC51
+ 1846 0404 000C0240 		.word	1073875968
+ 1847 0408 02000000 		.word	2
+ 1848 040c 0400     		.short	4
+ 1849 040e 0000     		.space	2
+ 1850 0410 34000000 		.word	52
+ 1851 0414 1C010000 		.word	.LC52
+ 1852 0418 000C0240 		.word	1073875968
+ 1853 041c 03000000 		.word	3
+ 1854 0420 0800     		.short	8
+ 1855 0422 0000     		.space	2
+ 1856 0424 35000000 		.word	53
+ 1857 0428 20010000 		.word	.LC53
+ 1858 042c 000C0240 		.word	1073875968
+ 1859 0430 04000000 		.word	4
+ 1860 0434 1000     		.short	16
+ 1861 0436 0000     		.space	2
+ 1862 0438 36000000 		.word	54
+ 1863 043c 24010000 		.word	.LC54
+ 1864 0440 000C0240 		.word	1073875968
+ 1865 0444 05000000 		.word	5
+ 1866 0448 2000     		.short	32
+ 1867 044a 0000     		.space	2
+ 1868 044c 37000000 		.word	55
+ 1869 0450 28010000 		.word	.LC55
+ 1870 0454 000C0240 		.word	1073875968
+ 1871 0458 06000000 		.word	6
+ 1872 045c 4000     		.short	64
+ 1873 045e 0000     		.space	2
+ 1874 0460 38000000 		.word	56
+ 1875 0464 2C010000 		.word	.LC56
+ 1876 0468 000C0240 		.word	1073875968
+ 1877 046c 07000000 		.word	7
+ 1878 0470 8000     		.short	128
+ 1879 0472 0000     		.space	2
+ 1880 0474 39000000 		.word	57
+ 1881 0478 30010000 		.word	.LC57
+ 1882 047c 000C0240 		.word	1073875968
+ 1883 0480 08000000 		.word	8
+ 1884 0484 0001     		.short	256
+ 1885 0486 0000     		.space	2
+ 1886 0488 3A000000 		.word	58
+ 1887 048c 34010000 		.word	.LC58
+ 1888 0490 000C0240 		.word	1073875968
+ 1889 0494 09000000 		.word	9
+ 1890 0498 0002     		.short	512
+ 1891 049a 0000     		.space	2
+ 1892 049c 3B000000 		.word	59
+ 1893 04a0 38010000 		.word	.LC59
+ 1894 04a4 000C0240 		.word	1073875968
+ 1895 04a8 0A000000 		.word	10
+ 1896 04ac 0004     		.short	1024
+ 1897 04ae 0000     		.space	2
+ 1898 04b0 3C000000 		.word	60
+ 1899 04b4 40010000 		.word	.LC60
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 45
+
+
+ 1900 04b8 000C0240 		.word	1073875968
+ 1901 04bc 0B000000 		.word	11
+ 1902 04c0 0008     		.short	2048
+ 1903 04c2 0000     		.space	2
+ 1904 04c4 3D000000 		.word	61
+ 1905 04c8 48010000 		.word	.LC61
+ 1906 04cc 000C0240 		.word	1073875968
+ 1907 04d0 0C000000 		.word	12
+ 1908 04d4 0010     		.short	4096
+ 1909 04d6 0000     		.space	2
+ 1910 04d8 3E000000 		.word	62
+ 1911 04dc 50010000 		.word	.LC62
+ 1912 04e0 000C0240 		.word	1073875968
+ 1913 04e4 0D000000 		.word	13
+ 1914 04e8 0020     		.short	8192
+ 1915 04ea 0000     		.space	2
+ 1916 04ec 3F000000 		.word	63
+ 1917 04f0 58010000 		.word	.LC63
+ 1918 04f4 000C0240 		.word	1073875968
+ 1919 04f8 0E000000 		.word	14
+ 1920 04fc 0040     		.short	16384
+ 1921 04fe 0000     		.space	2
+ 1922 0500 40000000 		.word	64
+ 1923 0504 60010000 		.word	.LC64
+ 1924 0508 000C0240 		.word	1073875968
+ 1925 050c 0F000000 		.word	15
+ 1926 0510 0080     		.short	-32768
+ 1927 0512 0000     		.space	2
+ 1928 0514 41000000 		.word	65
+ 1929 0518 68010000 		.word	.LC65
+ 1930 051c 00100240 		.word	1073876992
+ 1931 0520 00000000 		.word	0
+ 1932 0524 0100     		.short	1
+ 1933 0526 0000     		.space	2
+ 1934 0528 42000000 		.word	66
+ 1935 052c 6C010000 		.word	.LC66
+ 1936 0530 00100240 		.word	1073876992
+ 1937 0534 01000000 		.word	1
+ 1938 0538 0200     		.short	2
+ 1939 053a 0000     		.space	2
+ 1940 053c 43000000 		.word	67
+ 1941 0540 70010000 		.word	.LC67
+ 1942 0544 00100240 		.word	1073876992
+ 1943 0548 02000000 		.word	2
+ 1944 054c 0400     		.short	4
+ 1945 054e 0000     		.space	2
+ 1946 0550 44000000 		.word	68
+ 1947 0554 74010000 		.word	.LC68
+ 1948 0558 00100240 		.word	1073876992
+ 1949 055c 03000000 		.word	3
+ 1950 0560 0800     		.short	8
+ 1951 0562 0000     		.space	2
+ 1952 0564 45000000 		.word	69
+ 1953 0568 78010000 		.word	.LC69
+ 1954 056c 00100240 		.word	1073876992
+ 1955 0570 04000000 		.word	4
+ 1956 0574 1000     		.short	16
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 46
+
+
+ 1957 0576 0000     		.space	2
+ 1958 0578 46000000 		.word	70
+ 1959 057c 7C010000 		.word	.LC70
+ 1960 0580 00100240 		.word	1073876992
+ 1961 0584 05000000 		.word	5
+ 1962 0588 2000     		.short	32
+ 1963 058a 0000     		.space	2
+ 1964 058c 47000000 		.word	71
+ 1965 0590 80010000 		.word	.LC71
+ 1966 0594 00100240 		.word	1073876992
+ 1967 0598 06000000 		.word	6
+ 1968 059c 4000     		.short	64
+ 1969 059e 0000     		.space	2
+ 1970 05a0 48000000 		.word	72
+ 1971 05a4 84010000 		.word	.LC72
+ 1972 05a8 00100240 		.word	1073876992
+ 1973 05ac 07000000 		.word	7
+ 1974 05b0 8000     		.short	128
+ 1975 05b2 0000     		.space	2
+ 1976 05b4 49000000 		.word	73
+ 1977 05b8 88010000 		.word	.LC73
+ 1978 05bc 00100240 		.word	1073876992
+ 1979 05c0 08000000 		.word	8
+ 1980 05c4 0001     		.short	256
+ 1981 05c6 0000     		.space	2
+ 1982 05c8 4A000000 		.word	74
+ 1983 05cc 8C010000 		.word	.LC74
+ 1984 05d0 00100240 		.word	1073876992
+ 1985 05d4 09000000 		.word	9
+ 1986 05d8 0002     		.short	512
+ 1987 05da 0000     		.space	2
+ 1988 05dc 4B000000 		.word	75
+ 1989 05e0 90010000 		.word	.LC75
+ 1990 05e4 00100240 		.word	1073876992
+ 1991 05e8 0A000000 		.word	10
+ 1992 05ec 0004     		.short	1024
+ 1993 05ee 0000     		.space	2
+ 1994 05f0 4C000000 		.word	76
+ 1995 05f4 98010000 		.word	.LC76
+ 1996 05f8 00100240 		.word	1073876992
+ 1997 05fc 0B000000 		.word	11
+ 1998 0600 0008     		.short	2048
+ 1999 0602 0000     		.space	2
+ 2000 0604 4D000000 		.word	77
+ 2001 0608 A0010000 		.word	.LC77
+ 2002 060c 00100240 		.word	1073876992
+ 2003 0610 0C000000 		.word	12
+ 2004 0614 0010     		.short	4096
+ 2005 0616 0000     		.space	2
+ 2006 0618 4E000000 		.word	78
+ 2007 061c A8010000 		.word	.LC78
+ 2008 0620 00100240 		.word	1073876992
+ 2009 0624 0D000000 		.word	13
+ 2010 0628 0020     		.short	8192
+ 2011 062a 0000     		.space	2
+ 2012 062c 4F000000 		.word	79
+ 2013 0630 B0010000 		.word	.LC79
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 47
+
+
+ 2014 0634 00100240 		.word	1073876992
+ 2015 0638 0E000000 		.word	14
+ 2016 063c 0040     		.short	16384
+ 2017 063e 0000     		.space	2
+ 2018 0640 50000000 		.word	80
+ 2019 0644 B8010000 		.word	.LC80
+ 2020 0648 00100240 		.word	1073876992
+ 2021 064c 0F000000 		.word	15
+ 2022 0650 0080     		.short	-32768
+ 2023 0652 0000     		.space	2
+ 2024              		.text
+ 2025              	.Letext0:
+ 2026              		.file 2 "bsp/gpio/drvp_gpio.h"
+ 2027              		.file 3 "Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h"
+ 2028              		.file 4 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ 2029              		.file 5 "D:\\vscode\\stm32cubecltv122\\stm32cubeclt_1.22.0-Win-x86_64.exe\\anzhuang\\STM32CubeCLT_
+ 2030              		.file 6 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_gpio.h"
+ 2031              		.file 7 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_cortex.h"
+ARM GAS  C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s 			page 48
+
+
+DEFINED SYMBOLS
+                            *ABS*:00000000 drvp_gpio.c
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:21     .text.get_pin:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:26     .text.get_pin:00000000 get_pin
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:72     .text.get_pin:0000001c $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1537   .rodata.pin_map:00000000 pin_map
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:77     .text.line_to_irqn:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:82     .text.line_to_irqn:00000000 line_to_irqn
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:125    .text.line_to_irqn_idx:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:130    .text.line_to_irqn_idx:00000000 line_to_irqn_idx
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:163    .text.stm32_init:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:168    .text.stm32_init:00000000 stm32_init
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:328    .text.stm32_init:000000a4 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1287   .bss.exti_registry:00000000 exti_registry
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1281   .bss.nvic_ref:00000000 nvic_ref
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:335    .text.stm32_irq_enable:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:340    .text.stm32_irq_enable:00000000 stm32_irq_enable
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:444    .text.stm32_irq_enable:0000005c $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:450    .text.stm32_set_mode:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:455    .text.stm32_set_mode:00000000 stm32_set_mode
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:499    .text.stm32_set_mode:00000026 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:575    .text.stm32_detach_irq:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:580    .text.stm32_detach_irq:00000000 stm32_detach_irq
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:743    .text.stm32_detach_irq:000000a0 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:750    .text.stm32_deinit:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:755    .text.stm32_deinit:00000000 stm32_deinit
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:808    .text.stm32_deinit:00000028 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:813    .text.stm32_attach_irq:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:818    .text.stm32_attach_irq:00000000 stm32_attach_irq
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1027   .text.stm32_attach_irq:000000d0 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1034   .text.stm32_toggle:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1039   .text.stm32_toggle:00000000 stm32_toggle
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1083   .text.stm32_read:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1088   .text.stm32_read:00000000 stm32_read
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1135   .text.stm32_write:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1140   .text.stm32_write:00000000 stm32_write
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1189   .text.HAL_GPIO_EXTI_Callback:00000000 $t
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1195   .text.HAL_GPIO_EXTI_Callback:00000000 HAL_GPIO_EXTI_Callback
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1258   .text.HAL_GPIO_EXTI_Callback:00000030 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1267   .rodata.drvp_gpio:00000000 drvp_gpio
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1264   .rodata.drvp_gpio:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1278   .bss.nvic_ref:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1284   .bss.exti_registry:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1290   .rodata.str1.4:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:1534   .rodata.pin_map:00000000 $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:504    .text.stm32_set_mode:0000002b $d
+C:\Users\Lenovo\AppData\Local\Temp\ccGgCecU.s:504    .text.stm32_set_mode:0000002c $t
+
+UNDEFINED SYMBOLS
+HAL_GPIO_Init
+HAL_NVIC_DisableIRQ
+HAL_NVIC_EnableIRQ
+HAL_GPIO_TogglePin
+HAL_GPIO_ReadPin
+HAL_GPIO_WritePin
