@@ -1,0 +1,754 @@
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 1
+
+
+   1              		.cpu cortex-m4
+   2              		.arch armv7e-m
+   3              		.fpu fpv4-sp-d16
+   4              		.eabi_attribute 27, 1
+   5              		.eabi_attribute 28, 1
+   6              		.eabi_attribute 20, 1
+   7              		.eabi_attribute 21, 1
+   8              		.eabi_attribute 23, 3
+   9              		.eabi_attribute 24, 1
+  10              		.eabi_attribute 25, 1
+  11              		.eabi_attribute 26, 1
+  12              		.eabi_attribute 30, 1
+  13              		.eabi_attribute 34, 1
+  14              		.eabi_attribute 18, 4
+  15              		.file	"fal_flash_stm32f4.c"
+  16              		.text
+  17              	.Ltext0:
+  18              		.cfi_sections	.debug_frame
+  19              		.file 1 "framework/bsp/flash/fal_flash_stm32f4.c"
+  20              		.section	.text.flash_addr_to_sector,"ax",%progbits
+  21              		.align	1
+  22              		.syntax unified
+  23              		.thumb
+  24              		.thumb_func
+  26              	flash_addr_to_sector:
+  27              	.LVL0:
+  28              	.LFB137:
+   1:framework/bsp/flash/fal_flash_stm32f4.c **** /**
+   2:framework/bsp/flash/fal_flash_stm32f4.c ****  * @file    fal_flash_stm32f4.c
+   3:framework/bsp/flash/fal_flash_stm32f4.c ****  * @brief   FAL 的 STM32F4 片内 flash 适配层（对应教程的 fal_flash_swm320.c）。
+   4:framework/bsp/flash/fal_flash_stm32f4.c ****  *
+   5:framework/bsp/flash/fal_flash_stm32f4.c ****  * 这就是 FAL 留的"运行期空洞"：FAL 只规定了 ops 里 4 个函数的签名，
+   6:framework/bsp/flash/fal_flash_stm32f4.c ****  * 具体怎么读/写/擦这颗芯片的 flash，由本文件实现。
+   7:framework/bsp/flash/fal_flash_stm32f4.c ****  */
+   8:framework/bsp/flash/fal_flash_stm32f4.c **** #include <fal.h>
+   9:framework/bsp/flash/fal_flash_stm32f4.c **** #include "stm32f4xx_hal.h"
+  10:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  11:framework/bsp/flash/fal_flash_stm32f4.c **** #define STM32F4_FLASH_ADDR        0x08000000U   /* 片内 flash 基址 */
+  12:framework/bsp/flash/fal_flash_stm32f4.c **** #define STM32F4_FLASH_LEN         (512 * 1024)  /* VET6: 512KB */
+  13:framework/bsp/flash/fal_flash_stm32f4.c **** #define STM32F4_FLASH_BLK_NOMINAL (16 * 1024)   /* 标称最小擦除粒度(S0~S3 为 16KB) */
+  14:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  15:framework/bsp/flash/fal_flash_stm32f4.c **** /* ---------------------------------------------------------------------------
+  16:framework/bsp/flash/fal_flash_stm32f4.c ****  * STM32F407 扇区几何（基址 0x08000000，单位：相对基址的偏移）
+  17:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S0  0x00000 ~ 0x03FFF   16KB
+  18:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S1  0x04000 ~ 0x07FFF   16KB
+  19:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S2  0x08000 ~ 0x0BFFF   16KB
+  20:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S3  0x0C000 ~ 0x0FFFF   16KB
+  21:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S4  0x10000 ~ 0x1FFFF   64KB
+  22:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S5  0x20000 ~ 0x3FFFF  128KB
+  23:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S6  0x40000 ~ 0x5FFFF  128KB
+  24:framework/bsp/flash/fal_flash_stm32f4.c ****  *   S7  0x60000 ~ 0x7FFFF  128KB
+  25:framework/bsp/flash/fal_flash_stm32f4.c ****  *
+  26:framework/bsp/flash/fal_flash_stm32f4.c ****  * 扇区【不等大】，所以擦除不能用固定步长循环，必须把地址翻译成扇区
+  27:framework/bsp/flash/fal_flash_stm32f4.c ****  * 再交给 HAL_FLASHEx_Erase 按"起始扇区 + 连续个数"擦。
+  28:framework/bsp/flash/fal_flash_stm32f4.c ****  * ------------------------------------------------------------------------- */
+  29:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  30:framework/bsp/flash/fal_flash_stm32f4.c **** /* 把一个【绝对地址】映射到它所在的扇区号(0~7)；越界返回 -1 */
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 2
+
+
+  31:framework/bsp/flash/fal_flash_stm32f4.c **** static int flash_addr_to_sector(uint32_t addr)
+  32:framework/bsp/flash/fal_flash_stm32f4.c **** {
+  29              		.loc 1 32 1 view -0
+  30              		.cfi_startproc
+  31              		@ args = 0, pretend = 0, frame = 0
+  32              		@ frame_needed = 0, uses_anonymous_args = 0
+  33              		@ link register save eliminated.
+  33:framework/bsp/flash/fal_flash_stm32f4.c ****     if (addr < STM32F4_FLASH_ADDR || addr >= STM32F4_FLASH_ADDR + STM32F4_FLASH_LEN) {
+  34              		.loc 1 33 5 view .LVU1
+  35              		.loc 1 33 35 is_stmt 0 view .LVU2
+  36 0000 00F17840 		add	r0, r0, #-134217728
+  37              	.LVL1:
+  38              		.loc 1 33 8 view .LVU3
+  39 0004 B0F5002F 		cmp	r0, #524288
+  40 0008 0FD2     		bcs	.L4
+  34:framework/bsp/flash/fal_flash_stm32f4.c ****         return -1;
+  35:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+  36:framework/bsp/flash/fal_flash_stm32f4.c ****     uint32_t off = addr - STM32F4_FLASH_ADDR;
+  41              		.loc 1 36 5 is_stmt 1 view .LVU4
+  42              	.LVL2:
+  37:framework/bsp/flash/fal_flash_stm32f4.c ****     if (off < 0x10000U)       return (int)(off / 0x4000U);  /* S0~S3: 每 16KB 一个 */
+  43              		.loc 1 37 5 view .LVU5
+  44              		.loc 1 37 8 is_stmt 0 view .LVU6
+  45 000a B0F5803F 		cmp	r0, #65536
+  46 000e 0AD3     		bcc	.L8
+  38:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x20000U)  return 4;                     /* S4: 64KB */
+  47              		.loc 1 38 10 is_stmt 1 view .LVU7
+  48              		.loc 1 38 13 is_stmt 0 view .LVU8
+  49 0010 B0F5003F 		cmp	r0, #131072
+  50 0014 0CD3     		bcc	.L5
+  39:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x40000U)  return 5;                     /* S5: 128KB */
+  51              		.loc 1 39 10 is_stmt 1 view .LVU9
+  52              		.loc 1 39 13 is_stmt 0 view .LVU10
+  53 0016 B0F5802F 		cmp	r0, #262144
+  54 001a 0BD3     		bcc	.L6
+  40:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x60000U)  return 6;                     /* S6: 128KB */
+  55              		.loc 1 40 10 is_stmt 1 view .LVU11
+  56              		.loc 1 40 13 is_stmt 0 view .LVU12
+  57 001c B0F5C02F 		cmp	r0, #393216
+  58 0020 0AD2     		bcs	.L7
+  59              		.loc 1 40 38 discriminator 1 view .LVU13
+  60 0022 0620     		movs	r0, #6
+  61              	.LVL3:
+  62              		.loc 1 40 38 discriminator 1 view .LVU14
+  63 0024 7047     		bx	lr
+  64              	.LVL4:
+  65              	.L8:
+  37:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x20000U)  return 4;                     /* S4: 64KB */
+  66              		.loc 1 37 31 is_stmt 1 discriminator 1 view .LVU15
+  37:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x20000U)  return 4;                     /* S4: 64KB */
+  67              		.loc 1 37 48 is_stmt 0 discriminator 1 view .LVU16
+  68 0026 800B     		lsrs	r0, r0, #14
+  69              	.LVL5:
+  37:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x20000U)  return 4;                     /* S4: 64KB */
+  70              		.loc 1 37 38 view .LVU17
+  71 0028 7047     		bx	lr
+  72              	.LVL6:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 3
+
+
+  73              	.L4:
+  34:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+  74              		.loc 1 34 16 view .LVU18
+  75 002a 4FF0FF30 		mov	r0, #-1
+  76 002e 7047     		bx	lr
+  77              	.LVL7:
+  78              	.L5:
+  38:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x40000U)  return 5;                     /* S5: 128KB */
+  79              		.loc 1 38 38 discriminator 1 view .LVU19
+  80 0030 0420     		movs	r0, #4
+  81              	.LVL8:
+  38:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x40000U)  return 5;                     /* S5: 128KB */
+  82              		.loc 1 38 38 discriminator 1 view .LVU20
+  83 0032 7047     		bx	lr
+  84              	.LVL9:
+  85              	.L6:
+  39:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x60000U)  return 6;                     /* S6: 128KB */
+  86              		.loc 1 39 38 discriminator 1 view .LVU21
+  87 0034 0520     		movs	r0, #5
+  88              	.LVL10:
+  39:framework/bsp/flash/fal_flash_stm32f4.c ****     else if (off < 0x60000U)  return 6;                     /* S6: 128KB */
+  89              		.loc 1 39 38 discriminator 1 view .LVU22
+  90 0036 7047     		bx	lr
+  91              	.LVL11:
+  92              	.L7:
+  41:framework/bsp/flash/fal_flash_stm32f4.c ****     else                      return 7;                     /* S7: 128KB */
+  93              		.loc 1 41 38 view .LVU23
+  94 0038 0720     		movs	r0, #7
+  95              	.LVL12:
+  42:framework/bsp/flash/fal_flash_stm32f4.c **** }
+  96              		.loc 1 42 1 view .LVU24
+  97 003a 7047     		bx	lr
+  98              		.cfi_endproc
+  99              	.LFE137:
+ 101              		.section	.text.stm32f4_flash_init,"ax",%progbits
+ 102              		.align	1
+ 103              		.syntax unified
+ 104              		.thumb
+ 105              		.thumb_func
+ 107              	stm32f4_flash_init:
+ 108              	.LFB138:
+  43:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  44:framework/bsp/flash/fal_flash_stm32f4.c **** /* 扇区号 → HAL 库里的 FLASH_SECTOR_x 宏值 */
+  45:framework/bsp/flash/fal_flash_stm32f4.c **** static const uint32_t sector_def[8] = {
+  46:framework/bsp/flash/fal_flash_stm32f4.c ****     FLASH_SECTOR_0, FLASH_SECTOR_1, FLASH_SECTOR_2, FLASH_SECTOR_3,
+  47:framework/bsp/flash/fal_flash_stm32f4.c ****     FLASH_SECTOR_4, FLASH_SECTOR_5, FLASH_SECTOR_6, FLASH_SECTOR_7
+  48:framework/bsp/flash/fal_flash_stm32f4.c **** };
+  49:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  50:framework/bsp/flash/fal_flash_stm32f4.c **** static int stm32f4_flash_init(void)
+  51:framework/bsp/flash/fal_flash_stm32f4.c **** {
+ 109              		.loc 1 51 1 is_stmt 1 view -0
+ 110              		.cfi_startproc
+ 111              		@ args = 0, pretend = 0, frame = 0
+ 112              		@ frame_needed = 0, uses_anonymous_args = 0
+ 113              		@ link register save eliminated.
+  52:framework/bsp/flash/fal_flash_stm32f4.c ****     /* 片内 flash 上电即可用，无需额外初始化 */
+  53:framework/bsp/flash/fal_flash_stm32f4.c ****     return 0;
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 4
+
+
+ 114              		.loc 1 53 5 view .LVU26
+  54:framework/bsp/flash/fal_flash_stm32f4.c **** }
+ 115              		.loc 1 54 1 is_stmt 0 view .LVU27
+ 116 0000 0020     		movs	r0, #0
+ 117 0002 7047     		bx	lr
+ 118              		.cfi_endproc
+ 119              	.LFE138:
+ 121              		.section	.text.stm32f4_flash_read,"ax",%progbits
+ 122              		.align	1
+ 123              		.syntax unified
+ 124              		.thumb
+ 125              		.thumb_func
+ 127              	stm32f4_flash_read:
+ 128              	.LVL13:
+ 129              	.LFB139:
+  55:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  56:framework/bsp/flash/fal_flash_stm32f4.c **** static int stm32f4_flash_read(long offset, uint8_t *buf, size_t size)
+  57:framework/bsp/flash/fal_flash_stm32f4.c **** {
+ 130              		.loc 1 57 1 is_stmt 1 view -0
+ 131              		.cfi_startproc
+ 132              		@ args = 0, pretend = 0, frame = 0
+ 133              		@ frame_needed = 0, uses_anonymous_args = 0
+ 134              		@ link register save eliminated.
+  58:framework/bsp/flash/fal_flash_stm32f4.c ****     /* 片内 flash 映射在 0x08000000，可直接当内存读 */
+  59:framework/bsp/flash/fal_flash_stm32f4.c ****     uint32_t addr = STM32F4_FLASH_ADDR + (uint32_t)offset;
+ 135              		.loc 1 59 5 view .LVU29
+ 136              		.loc 1 59 14 is_stmt 0 view .LVU30
+ 137 0000 00F10060 		add	r0, r0, #134217728
+ 138              	.LVL14:
+  60:framework/bsp/flash/fal_flash_stm32f4.c ****     for (size_t i = 0; i < size; i++) {
+ 139              		.loc 1 60 5 is_stmt 1 view .LVU31
+ 140              	.LBB2:
+ 141              		.loc 1 60 10 view .LVU32
+ 142              		.loc 1 60 17 is_stmt 0 view .LVU33
+ 143 0004 0023     		movs	r3, #0
+ 144              		.loc 1 60 5 view .LVU34
+ 145 0006 04E0     		b	.L11
+ 146              	.LVL15:
+ 147              	.L12:
+  61:framework/bsp/flash/fal_flash_stm32f4.c ****         buf[i] = *(volatile uint8_t *)(addr + i);
+ 148              		.loc 1 61 9 is_stmt 1 view .LVU35
+ 149              		.loc 1 61 18 is_stmt 0 view .LVU36
+ 150 0008 13F800C0 		ldrb	ip, [r3, r0]	@ zero_extendqisi2
+ 151              		.loc 1 61 16 view .LVU37
+ 152 000c 01F803C0 		strb	ip, [r1, r3]
+  60:framework/bsp/flash/fal_flash_stm32f4.c ****     for (size_t i = 0; i < size; i++) {
+ 153              		.loc 1 60 35 is_stmt 1 discriminator 3 view .LVU38
+ 154 0010 0133     		adds	r3, r3, #1
+ 155              	.LVL16:
+ 156              	.L11:
+  60:framework/bsp/flash/fal_flash_stm32f4.c ****     for (size_t i = 0; i < size; i++) {
+ 157              		.loc 1 60 26 discriminator 1 view .LVU39
+ 158 0012 9342     		cmp	r3, r2
+ 159 0014 F8D3     		bcc	.L12
+ 160              	.LBE2:
+  62:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+  63:framework/bsp/flash/fal_flash_stm32f4.c ****     return (int)size;
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 5
+
+
+ 161              		.loc 1 63 5 view .LVU40
+  64:framework/bsp/flash/fal_flash_stm32f4.c **** }
+ 162              		.loc 1 64 1 is_stmt 0 view .LVU41
+ 163 0016 1046     		mov	r0, r2
+ 164              	.LVL17:
+ 165              		.loc 1 64 1 view .LVU42
+ 166 0018 7047     		bx	lr
+ 167              		.cfi_endproc
+ 168              	.LFE139:
+ 170              		.section	.text.stm32f4_flash_erase,"ax",%progbits
+ 171              		.align	1
+ 172              		.syntax unified
+ 173              		.thumb
+ 174              		.thumb_func
+ 176              	stm32f4_flash_erase:
+ 177              	.LVL18:
+ 178              	.LFB141:
+  65:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  66:framework/bsp/flash/fal_flash_stm32f4.c **** static int stm32f4_flash_write(long offset, const uint8_t *buf, size_t size)
+  67:framework/bsp/flash/fal_flash_stm32f4.c **** {
+  68:framework/bsp/flash/fal_flash_stm32f4.c ****     /* 边界检查：FAL 传的 offset 是相对 flash 基址的 */
+  69:framework/bsp/flash/fal_flash_stm32f4.c ****     if (offset < 0 || (size_t)offset >= STM32F4_FLASH_LEN ||
+  70:framework/bsp/flash/fal_flash_stm32f4.c ****         (size_t)offset + size > STM32F4_FLASH_LEN) {
+  71:framework/bsp/flash/fal_flash_stm32f4.c ****         return -1;
+  72:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+  73:framework/bsp/flash/fal_flash_stm32f4.c ****     if (size == 0) {
+  74:framework/bsp/flash/fal_flash_stm32f4.c ****         return 0;
+  75:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+  76:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  77:framework/bsp/flash/fal_flash_stm32f4.c ****     uint32_t addr = STM32F4_FLASH_ADDR + (uint32_t)offset;
+  78:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  79:framework/bsp/flash/fal_flash_stm32f4.c ****     HAL_FLASH_Unlock();
+  80:framework/bsp/flash/fal_flash_stm32f4.c ****     __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+  81:framework/bsp/flash/fal_flash_stm32f4.c ****                            FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
+  82:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  83:framework/bsp/flash/fal_flash_stm32f4.c ****     int ret = (int)size;
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****     for (size_t i = 0; i < size; i++) {
+  85:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+  86:framework/bsp/flash/fal_flash_stm32f4.c ****         if (HAL_FLASH_Program(FLASH_TYPEPROGRAM_BYTE, addr + i, buf[i]) != HAL_OK) {
+  87:framework/bsp/flash/fal_flash_stm32f4.c ****             ret = -1;
+  88:framework/bsp/flash/fal_flash_stm32f4.c ****             break;
+  89:framework/bsp/flash/fal_flash_stm32f4.c ****         }
+  90:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+  91:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  92:framework/bsp/flash/fal_flash_stm32f4.c ****     HAL_FLASH_Lock();
+  93:framework/bsp/flash/fal_flash_stm32f4.c ****     return ret;
+  94:framework/bsp/flash/fal_flash_stm32f4.c **** }
+  95:framework/bsp/flash/fal_flash_stm32f4.c **** 
+  96:framework/bsp/flash/fal_flash_stm32f4.c **** static int stm32f4_flash_erase(long offset, size_t size)
+  97:framework/bsp/flash/fal_flash_stm32f4.c **** {
+ 179              		.loc 1 97 1 is_stmt 1 view -0
+ 180              		.cfi_startproc
+ 181              		@ args = 0, pretend = 0, frame = 24
+ 182              		@ frame_needed = 0, uses_anonymous_args = 0
+  98:framework/bsp/flash/fal_flash_stm32f4.c ****     if (offset < 0 || (size_t)offset >= STM32F4_FLASH_LEN ||
+ 183              		.loc 1 98 5 view .LVU44
+ 184              		.loc 1 98 8 is_stmt 0 view .LVU45
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 6
+
+
+ 185 0000 B0F5002F 		cmp	r0, #524288
+ 186 0004 33D2     		bcs	.L15
+  97:framework/bsp/flash/fal_flash_stm32f4.c ****     if (offset < 0 || (size_t)offset >= STM32F4_FLASH_LEN ||
+ 187              		.loc 1 97 1 view .LVU46
+ 188 0006 70B5     		push	{r4, r5, r6, lr}
+ 189              	.LCFI0:
+ 190              		.cfi_def_cfa_offset 16
+ 191              		.cfi_offset 4, -16
+ 192              		.cfi_offset 5, -12
+ 193              		.cfi_offset 6, -8
+ 194              		.cfi_offset 14, -4
+ 195 0008 86B0     		sub	sp, sp, #24
+ 196              	.LCFI1:
+ 197              		.cfi_def_cfa_offset 40
+ 198 000a 0C46     		mov	r4, r1
+  99:framework/bsp/flash/fal_flash_stm32f4.c ****         (size_t)offset + size > STM32F4_FLASH_LEN) {
+ 199              		.loc 1 99 24 view .LVU47
+ 200 000c 4618     		adds	r6, r0, r1
+  98:framework/bsp/flash/fal_flash_stm32f4.c ****     if (offset < 0 || (size_t)offset >= STM32F4_FLASH_LEN ||
+ 201              		.loc 1 98 59 discriminator 1 view .LVU48
+ 202 000e B6F5002F 		cmp	r6, #524288
+ 203 0012 2FD8     		bhi	.L16
+ 100:framework/bsp/flash/fal_flash_stm32f4.c ****         return -1;
+ 101:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 102:framework/bsp/flash/fal_flash_stm32f4.c ****     if (size == 0) {
+ 204              		.loc 1 102 5 is_stmt 1 view .LVU49
+ 205              		.loc 1 102 8 is_stmt 0 view .LVU50
+ 206 0014 89B3     		cbz	r1, .L17
+ 103:framework/bsp/flash/fal_flash_stm32f4.c ****         return 0;
+ 104:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 105:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 106:framework/bsp/flash/fal_flash_stm32f4.c ****     /* 关键：把 [offset, offset+size) 翻译成 [起始扇区, 结束扇区] */
+ 107:framework/bsp/flash/fal_flash_stm32f4.c ****     int sec_start = flash_addr_to_sector(STM32F4_FLASH_ADDR + (uint32_t)offset);
+ 207              		.loc 1 107 5 is_stmt 1 view .LVU51
+ 208              		.loc 1 107 21 is_stmt 0 view .LVU52
+ 209 0016 00F10060 		add	r0, r0, #134217728
+ 210              	.LVL19:
+ 211              		.loc 1 107 21 view .LVU53
+ 212 001a FFF7FEFF 		bl	flash_addr_to_sector
+ 213              	.LVL20:
+ 214              		.loc 1 107 21 view .LVU54
+ 215 001e 0546     		mov	r5, r0
+ 216              	.LVL21:
+ 108:framework/bsp/flash/fal_flash_stm32f4.c ****     int sec_end   = flash_addr_to_sector(STM32F4_FLASH_ADDR + (uint32_t)offset + (uint32_t)size - 1
+ 217              		.loc 1 108 5 is_stmt 1 view .LVU55
+ 218              		.loc 1 108 21 is_stmt 0 view .LVU56
+ 219 0020 06F10060 		add	r0, r6, #134217728
+ 220              	.LVL22:
+ 221              		.loc 1 108 21 view .LVU57
+ 222 0024 0138     		subs	r0, r0, #1
+ 223 0026 FFF7FEFF 		bl	flash_addr_to_sector
+ 224              	.LVL23:
+ 109:framework/bsp/flash/fal_flash_stm32f4.c ****     if (sec_start < 0 || sec_end < 0 || sec_end < sec_start) {
+ 225              		.loc 1 109 5 is_stmt 1 view .LVU58
+ 226              		.loc 1 109 8 is_stmt 0 view .LVU59
+ 227 002a 002D     		cmp	r5, #0
+ 228 002c 27DB     		blt	.L18
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 7
+
+
+ 229              		.loc 1 109 23 discriminator 1 view .LVU60
+ 230 002e 0028     		cmp	r0, #0
+ 231 0030 28DB     		blt	.L19
+ 232              		.loc 1 109 38 discriminator 2 view .LVU61
+ 233 0032 8542     		cmp	r5, r0
+ 234 0034 29DC     		bgt	.L20
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****         return -1;
+ 111:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 112:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 113:framework/bsp/flash/fal_flash_stm32f4.c ****     FLASH_EraseInitTypeDef erase;
+ 235              		.loc 1 113 5 is_stmt 1 view .LVU62
+ 114:framework/bsp/flash/fal_flash_stm32f4.c ****     erase.TypeErase    = FLASH_TYPEERASE_SECTORS;
+ 236              		.loc 1 114 5 view .LVU63
+ 237              		.loc 1 114 24 is_stmt 0 view .LVU64
+ 238 0036 0023     		movs	r3, #0
+ 239 0038 0193     		str	r3, [sp, #4]
+ 115:framework/bsp/flash/fal_flash_stm32f4.c ****     erase.Sector       = sector_def[sec_start];
+ 240              		.loc 1 115 5 is_stmt 1 view .LVU65
+ 241              		.loc 1 115 36 is_stmt 0 view .LVU66
+ 242 003a 174A     		ldr	r2, .L26
+ 243 003c 52F82520 		ldr	r2, [r2, r5, lsl #2]
+ 244              		.loc 1 115 24 view .LVU67
+ 245 0040 0392     		str	r2, [sp, #12]
+ 116:framework/bsp/flash/fal_flash_stm32f4.c ****     erase.NbSectors    = (uint32_t)(sec_end - sec_start + 1);
+ 246              		.loc 1 116 5 is_stmt 1 view .LVU68
+ 247              		.loc 1 116 45 is_stmt 0 view .LVU69
+ 248 0042 401B     		subs	r0, r0, r5
+ 249              	.LVL24:
+ 250              		.loc 1 116 57 view .LVU70
+ 251 0044 0130     		adds	r0, r0, #1
+ 252              		.loc 1 116 24 view .LVU71
+ 253 0046 0490     		str	r0, [sp, #16]
+ 117:framework/bsp/flash/fal_flash_stm32f4.c ****     erase.VoltageRange = FLASH_VOLTAGE_RANGE_3;   /* 3.3V 系统，x32 并行 */
+ 254              		.loc 1 117 5 is_stmt 1 view .LVU72
+ 255              		.loc 1 117 24 is_stmt 0 view .LVU73
+ 256 0048 0222     		movs	r2, #2
+ 257 004a 0592     		str	r2, [sp, #20]
+ 118:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 119:framework/bsp/flash/fal_flash_stm32f4.c ****     uint32_t err_sector = 0;
+ 258              		.loc 1 119 5 is_stmt 1 view .LVU74
+ 259              		.loc 1 119 14 is_stmt 0 view .LVU75
+ 260 004c 0093     		str	r3, [sp]
+ 120:framework/bsp/flash/fal_flash_stm32f4.c ****     HAL_FLASH_Unlock();
+ 261              		.loc 1 120 5 is_stmt 1 view .LVU76
+ 262 004e FFF7FEFF 		bl	HAL_FLASH_Unlock
+ 263              	.LVL25:
+ 121:framework/bsp/flash/fal_flash_stm32f4.c ****     __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+ 264              		.loc 1 121 5 view .LVU77
+ 265 0052 124B     		ldr	r3, .L26+4
+ 266 0054 F322     		movs	r2, #243
+ 267 0056 DA60     		str	r2, [r3, #12]
+ 122:framework/bsp/flash/fal_flash_stm32f4.c ****                            FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
+ 123:framework/bsp/flash/fal_flash_stm32f4.c ****     HAL_StatusTypeDef st = HAL_FLASHEx_Erase(&erase, &err_sector);
+ 268              		.loc 1 123 5 view .LVU78
+ 269              		.loc 1 123 28 is_stmt 0 view .LVU79
+ 270 0058 6946     		mov	r1, sp
+ 271 005a 01A8     		add	r0, sp, #4
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 8
+
+
+ 272 005c FFF7FEFF 		bl	HAL_FLASHEx_Erase
+ 273              	.LVL26:
+ 274 0060 0546     		mov	r5, r0
+ 275              	.LVL27:
+ 124:framework/bsp/flash/fal_flash_stm32f4.c ****     HAL_FLASH_Lock();
+ 276              		.loc 1 124 5 is_stmt 1 view .LVU80
+ 277 0062 FFF7FEFF 		bl	HAL_FLASH_Lock
+ 278              	.LVL28:
+ 125:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 126:framework/bsp/flash/fal_flash_stm32f4.c ****     return (st == HAL_OK) ? (int)size : -1;
+ 279              		.loc 1 126 5 view .LVU81
+ 280              		.loc 1 126 39 is_stmt 0 view .LVU82
+ 281 0066 9DB9     		cbnz	r5, .L21
+ 282              		.loc 1 126 39 discriminator 1 view .LVU83
+ 283 0068 2046     		mov	r0, r4
+ 284              	.LVL29:
+ 285              	.L13:
+ 127:framework/bsp/flash/fal_flash_stm32f4.c **** }
+ 286              		.loc 1 127 1 view .LVU84
+ 287 006a 06B0     		add	sp, sp, #24
+ 288              	.LCFI2:
+ 289              		.cfi_def_cfa_offset 16
+ 290              		@ sp needed
+ 291 006c 70BD     		pop	{r4, r5, r6, pc}
+ 292              	.LVL30:
+ 293              	.L15:
+ 294              	.LCFI3:
+ 295              		.cfi_def_cfa_offset 0
+ 296              		.cfi_restore 4
+ 297              		.cfi_restore 5
+ 298              		.cfi_restore 6
+ 299              		.cfi_restore 14
+ 100:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 300              		.loc 1 100 16 view .LVU85
+ 301 006e 4FF0FF30 		mov	r0, #-1
+ 302              	.LVL31:
+ 303              		.loc 1 127 1 view .LVU86
+ 304 0072 7047     		bx	lr
+ 305              	.LVL32:
+ 306              	.L16:
+ 307              	.LCFI4:
+ 308              		.cfi_def_cfa_offset 40
+ 309              		.cfi_offset 4, -16
+ 310              		.cfi_offset 5, -12
+ 311              		.cfi_offset 6, -8
+ 312              		.cfi_offset 14, -4
+ 100:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 313              		.loc 1 100 16 view .LVU87
+ 314 0074 4FF0FF30 		mov	r0, #-1
+ 315              	.LVL33:
+ 100:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 316              		.loc 1 100 16 view .LVU88
+ 317 0078 F7E7     		b	.L13
+ 318              	.LVL34:
+ 319              	.L17:
+ 103:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 320              		.loc 1 103 16 view .LVU89
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 9
+
+
+ 321 007a 0020     		movs	r0, #0
+ 322              	.LVL35:
+ 103:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 323              		.loc 1 103 16 view .LVU90
+ 324 007c F5E7     		b	.L13
+ 325              	.LVL36:
+ 326              	.L18:
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 327              		.loc 1 110 16 view .LVU91
+ 328 007e 4FF0FF30 		mov	r0, #-1
+ 329              	.LVL37:
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 330              		.loc 1 110 16 view .LVU92
+ 331 0082 F2E7     		b	.L13
+ 332              	.LVL38:
+ 333              	.L19:
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 334              		.loc 1 110 16 view .LVU93
+ 335 0084 4FF0FF30 		mov	r0, #-1
+ 336              	.LVL39:
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 337              		.loc 1 110 16 view .LVU94
+ 338 0088 EFE7     		b	.L13
+ 339              	.LVL40:
+ 340              	.L20:
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 341              		.loc 1 110 16 view .LVU95
+ 342 008a 4FF0FF30 		mov	r0, #-1
+ 343              	.LVL41:
+ 110:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 344              		.loc 1 110 16 view .LVU96
+ 345 008e ECE7     		b	.L13
+ 346              	.LVL42:
+ 347              	.L21:
+ 126:framework/bsp/flash/fal_flash_stm32f4.c **** }
+ 348              		.loc 1 126 39 discriminator 2 view .LVU97
+ 349 0090 4FF0FF30 		mov	r0, #-1
+ 350 0094 E9E7     		b	.L13
+ 351              	.L27:
+ 352 0096 00BF     		.align	2
+ 353              	.L26:
+ 354 0098 00000000 		.word	sector_def
+ 355 009c 003C0240 		.word	1073888256
+ 356              		.cfi_endproc
+ 357              	.LFE141:
+ 359              		.section	.text.stm32f4_flash_write,"ax",%progbits
+ 360              		.align	1
+ 361              		.syntax unified
+ 362              		.thumb
+ 363              		.thumb_func
+ 365              	stm32f4_flash_write:
+ 366              	.LVL43:
+ 367              	.LFB140:
+  67:framework/bsp/flash/fal_flash_stm32f4.c ****     /* 边界检查：FAL 传的 offset 是相对 flash 基址的 */
+ 368              		.loc 1 67 1 is_stmt 1 view -0
+ 369              		.cfi_startproc
+ 370              		@ args = 0, pretend = 0, frame = 0
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 10
+
+
+ 371              		@ frame_needed = 0, uses_anonymous_args = 0
+  67:framework/bsp/flash/fal_flash_stm32f4.c ****     /* 边界检查：FAL 传的 offset 是相对 flash 基址的 */
+ 372              		.loc 1 67 1 is_stmt 0 view .LVU99
+ 373 0000 2DE9F041 		push	{r4, r5, r6, r7, r8, lr}
+ 374              	.LCFI5:
+ 375              		.cfi_def_cfa_offset 24
+ 376              		.cfi_offset 4, -24
+ 377              		.cfi_offset 5, -20
+ 378              		.cfi_offset 6, -16
+ 379              		.cfi_offset 7, -12
+ 380              		.cfi_offset 8, -8
+ 381              		.cfi_offset 14, -4
+  69:framework/bsp/flash/fal_flash_stm32f4.c ****         (size_t)offset + size > STM32F4_FLASH_LEN) {
+ 382              		.loc 1 69 5 is_stmt 1 view .LVU100
+  69:framework/bsp/flash/fal_flash_stm32f4.c ****         (size_t)offset + size > STM32F4_FLASH_LEN) {
+ 383              		.loc 1 69 8 is_stmt 0 view .LVU101
+ 384 0004 B0F5002F 		cmp	r0, #524288
+ 385 0008 24D2     		bcs	.L33
+ 386 000a 0F46     		mov	r7, r1
+ 387 000c 1646     		mov	r6, r2
+  70:framework/bsp/flash/fal_flash_stm32f4.c ****         return -1;
+ 388              		.loc 1 70 24 view .LVU102
+ 389 000e 8318     		adds	r3, r0, r2
+  69:framework/bsp/flash/fal_flash_stm32f4.c ****         (size_t)offset + size > STM32F4_FLASH_LEN) {
+ 390              		.loc 1 69 59 discriminator 1 view .LVU103
+ 391 0010 B3F5002F 		cmp	r3, #524288
+ 392 0014 21D8     		bhi	.L34
+  73:framework/bsp/flash/fal_flash_stm32f4.c ****         return 0;
+ 393              		.loc 1 73 5 is_stmt 1 view .LVU104
+  73:framework/bsp/flash/fal_flash_stm32f4.c ****         return 0;
+ 394              		.loc 1 73 8 is_stmt 0 view .LVU105
+ 395 0016 22B9     		cbnz	r2, .L38
+  74:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 396              		.loc 1 74 16 view .LVU106
+ 397 0018 4FF00008 		mov	r8, #0
+ 398              	.LVL44:
+ 399              	.L28:
+  94:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 400              		.loc 1 94 1 view .LVU107
+ 401 001c 4046     		mov	r0, r8
+ 402 001e BDE8F081 		pop	{r4, r5, r6, r7, r8, pc}
+ 403              	.LVL45:
+ 404              	.L38:
+  77:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 405              		.loc 1 77 5 is_stmt 1 view .LVU108
+  77:framework/bsp/flash/fal_flash_stm32f4.c **** 
+ 406              		.loc 1 77 14 is_stmt 0 view .LVU109
+ 407 0022 00F10065 		add	r5, r0, #134217728
+ 408              	.LVL46:
+  79:framework/bsp/flash/fal_flash_stm32f4.c ****     __HAL_FLASH_CLEAR_FLAG(FLASH_FLAG_EOP | FLASH_FLAG_OPERR | FLASH_FLAG_WRPERR |
+ 409              		.loc 1 79 5 is_stmt 1 view .LVU110
+ 410 0026 FFF7FEFF 		bl	HAL_FLASH_Unlock
+ 411              	.LVL47:
+  80:framework/bsp/flash/fal_flash_stm32f4.c ****                            FLASH_FLAG_PGAERR | FLASH_FLAG_PGPERR | FLASH_FLAG_PGSERR);
+ 412              		.loc 1 80 5 view .LVU111
+ 413 002a 0D4B     		ldr	r3, .L39
+ 414 002c F322     		movs	r2, #243
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 11
+
+
+ 415 002e DA60     		str	r2, [r3, #12]
+  83:framework/bsp/flash/fal_flash_stm32f4.c ****     for (size_t i = 0; i < size; i++) {
+ 416              		.loc 1 83 5 view .LVU112
+  83:framework/bsp/flash/fal_flash_stm32f4.c ****     for (size_t i = 0; i < size; i++) {
+ 417              		.loc 1 83 9 is_stmt 0 view .LVU113
+ 418 0030 B046     		mov	r8, r6
+ 419              	.LVL48:
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+ 420              		.loc 1 84 5 is_stmt 1 view .LVU114
+ 421              	.LBB3:
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+ 422              		.loc 1 84 10 view .LVU115
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+ 423              		.loc 1 84 17 is_stmt 0 view .LVU116
+ 424 0032 0024     		movs	r4, #0
+ 425              	.LVL49:
+ 426              	.L30:
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+ 427              		.loc 1 84 26 is_stmt 1 discriminator 1 view .LVU117
+ 428 0034 B442     		cmp	r4, r6
+ 429 0036 0AD2     		bcs	.L31
+  86:framework/bsp/flash/fal_flash_stm32f4.c ****             ret = -1;
+ 430              		.loc 1 86 9 view .LVU118
+  86:framework/bsp/flash/fal_flash_stm32f4.c ****             ret = -1;
+ 431              		.loc 1 86 13 is_stmt 0 view .LVU119
+ 432 0038 0020     		movs	r0, #0
+ 433 003a 3A5D     		ldrb	r2, [r7, r4]	@ zero_extendqisi2
+ 434 003c 0346     		mov	r3, r0
+ 435 003e 6119     		adds	r1, r4, r5
+ 436 0040 FFF7FEFF 		bl	HAL_FLASH_Program
+ 437              	.LVL50:
+  86:framework/bsp/flash/fal_flash_stm32f4.c ****             ret = -1;
+ 438              		.loc 1 86 12 discriminator 1 view .LVU120
+ 439 0044 08B9     		cbnz	r0, .L36
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+ 440              		.loc 1 84 35 is_stmt 1 discriminator 2 view .LVU121
+ 441 0046 0134     		adds	r4, r4, #1
+ 442              	.LVL51:
+  84:framework/bsp/flash/fal_flash_stm32f4.c ****         /* write_gran = 8，按字节编程；每次编程会让 CPU 短暂 stall（同 bank） */
+ 443              		.loc 1 84 35 is_stmt 0 discriminator 2 view .LVU122
+ 444 0048 F4E7     		b	.L30
+ 445              	.LVL52:
+ 446              	.L36:
+  87:framework/bsp/flash/fal_flash_stm32f4.c ****             break;
+ 447              		.loc 1 87 17 view .LVU123
+ 448 004a 4FF0FF38 		mov	r8, #-1
+ 449              	.L31:
+ 450              	.LVL53:
+  87:framework/bsp/flash/fal_flash_stm32f4.c ****             break;
+ 451              		.loc 1 87 17 view .LVU124
+ 452              	.LBE3:
+  92:framework/bsp/flash/fal_flash_stm32f4.c ****     return ret;
+ 453              		.loc 1 92 5 is_stmt 1 view .LVU125
+ 454 004e FFF7FEFF 		bl	HAL_FLASH_Lock
+ 455              	.LVL54:
+  93:framework/bsp/flash/fal_flash_stm32f4.c **** }
+ 456              		.loc 1 93 5 view .LVU126
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 12
+
+
+  93:framework/bsp/flash/fal_flash_stm32f4.c **** }
+ 457              		.loc 1 93 12 is_stmt 0 view .LVU127
+ 458 0052 E3E7     		b	.L28
+ 459              	.LVL55:
+ 460              	.L33:
+  71:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 461              		.loc 1 71 16 view .LVU128
+ 462 0054 4FF0FF38 		mov	r8, #-1
+ 463 0058 E0E7     		b	.L28
+ 464              	.L34:
+  71:framework/bsp/flash/fal_flash_stm32f4.c ****     }
+ 465              		.loc 1 71 16 view .LVU129
+ 466 005a 4FF0FF38 		mov	r8, #-1
+ 467 005e DDE7     		b	.L28
+ 468              	.L40:
+ 469              		.align	2
+ 470              	.L39:
+ 471 0060 003C0240 		.word	1073888256
+ 472              		.cfi_endproc
+ 473              	.LFE140:
+ 475              		.global	onchip_flash
+ 476              		.section	.rodata.onchip_flash,"a"
+ 477              		.align	2
+ 480              	onchip_flash:
+ 481 0000 6F6E6368 		.ascii	"onchip\000"
+ 481      697000
+ 482 0007 00000000 		.space	17
+ 482      00000000 
+ 482      00000000 
+ 482      00000000 
+ 482      00
+ 483 0018 00000008 		.word	134217728
+ 484 001c 00000800 		.word	524288
+ 485 0020 00400000 		.word	16384
+ 486 0024 00000000 		.word	stm32f4_flash_init
+ 487 0028 00000000 		.word	stm32f4_flash_read
+ 488 002c 00000000 		.word	stm32f4_flash_write
+ 489 0030 00000000 		.word	stm32f4_flash_erase
+ 490 0034 08000000 		.word	8
+ 491              		.section	.rodata.sector_def,"a"
+ 492              		.align	2
+ 495              	sector_def:
+ 496 0000 00000000 		.word	0
+ 497 0004 01000000 		.word	1
+ 498 0008 02000000 		.word	2
+ 499 000c 03000000 		.word	3
+ 500 0010 04000000 		.word	4
+ 501 0014 05000000 		.word	5
+ 502 0018 06000000 		.word	6
+ 503 001c 07000000 		.word	7
+ 504              		.text
+ 505              	.Letext0:
+ 506              		.file 2 "framework/lib/fal/fal_def.h"
+ 507              		.file 3 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 508              		.file 4 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 509              		.file 5 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/inc
+ 510              		.file 6 "Drivers/CMSIS/Device/ST/STM32F4xx/Include/stm32f407xx.h"
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 13
+
+
+ 511              		.file 7 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_def.h"
+ 512              		.file 8 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash_ex.h"
+ 513              		.file 9 "Drivers/STM32F4xx_HAL_Driver/Inc/stm32f4xx_hal_flash.h"
+ 514              		.file 10 "framework/bsp/flash/fal_cfg.h"
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cctSWy62.s 			page 14
+
+
+DEFINED SYMBOLS
+                            *ABS*:00000000 fal_flash_stm32f4.c
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:21     .text.flash_addr_to_sector:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:26     .text.flash_addr_to_sector:00000000 flash_addr_to_sector
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:102    .text.stm32f4_flash_init:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:107    .text.stm32f4_flash_init:00000000 stm32f4_flash_init
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:122    .text.stm32f4_flash_read:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:127    .text.stm32f4_flash_read:00000000 stm32f4_flash_read
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:171    .text.stm32f4_flash_erase:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:176    .text.stm32f4_flash_erase:00000000 stm32f4_flash_erase
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:354    .text.stm32f4_flash_erase:00000098 $d
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:495    .rodata.sector_def:00000000 sector_def
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:360    .text.stm32f4_flash_write:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:365    .text.stm32f4_flash_write:00000000 stm32f4_flash_write
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:471    .text.stm32f4_flash_write:00000060 $d
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:480    .rodata.onchip_flash:00000000 onchip_flash
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:477    .rodata.onchip_flash:00000000 $d
+C:\Users\MG\AppData\Local\Temp\cctSWy62.s:492    .rodata.sector_def:00000000 $d
+
+UNDEFINED SYMBOLS
+HAL_FLASH_Unlock
+HAL_FLASHEx_Erase
+HAL_FLASH_Lock
+HAL_FLASH_Program

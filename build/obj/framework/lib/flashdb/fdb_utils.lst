@@ -1,0 +1,1794 @@
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 1
+
+
+   1              		.cpu cortex-m4
+   2              		.arch armv7e-m
+   3              		.fpu fpv4-sp-d16
+   4              		.eabi_attribute 27, 1
+   5              		.eabi_attribute 28, 1
+   6              		.eabi_attribute 20, 1
+   7              		.eabi_attribute 21, 1
+   8              		.eabi_attribute 23, 3
+   9              		.eabi_attribute 24, 1
+  10              		.eabi_attribute 25, 1
+  11              		.eabi_attribute 26, 1
+  12              		.eabi_attribute 30, 1
+  13              		.eabi_attribute 34, 1
+  14              		.eabi_attribute 18, 4
+  15              		.file	"fdb_utils.c"
+  16              		.text
+  17              	.Ltext0:
+  18              		.cfi_sections	.debug_frame
+  19              		.file 1 "framework/lib/flashdb/fdb_utils.c"
+  20              		.section	.text.fdb_calc_crc32,"ax",%progbits
+  21              		.align	1
+  22              		.global	fdb_calc_crc32
+  23              		.syntax unified
+  24              		.thumb
+  25              		.thumb_func
+  27              	fdb_calc_crc32:
+  28              	.LVL0:
+  29              	.LFB3:
+   1:framework/lib/flashdb/fdb_utils.c **** /*
+   2:framework/lib/flashdb/fdb_utils.c ****  * Copyright (c) 2020, Armink, <armink.ztl@gmail.com>
+   3:framework/lib/flashdb/fdb_utils.c ****  *
+   4:framework/lib/flashdb/fdb_utils.c ****  * SPDX-License-Identifier: Apache-2.0
+   5:framework/lib/flashdb/fdb_utils.c ****  */
+   6:framework/lib/flashdb/fdb_utils.c **** 
+   7:framework/lib/flashdb/fdb_utils.c **** /**
+   8:framework/lib/flashdb/fdb_utils.c ****  * @file
+   9:framework/lib/flashdb/fdb_utils.c ****  * @brief utils
+  10:framework/lib/flashdb/fdb_utils.c ****  *
+  11:framework/lib/flashdb/fdb_utils.c ****  * Some utils for this library.
+  12:framework/lib/flashdb/fdb_utils.c ****  */
+  13:framework/lib/flashdb/fdb_utils.c **** 
+  14:framework/lib/flashdb/fdb_utils.c **** #include <stdio.h>
+  15:framework/lib/flashdb/fdb_utils.c **** #include <string.h>
+  16:framework/lib/flashdb/fdb_utils.c **** #include <flashdb.h>
+  17:framework/lib/flashdb/fdb_utils.c **** #include <fdb_low_lvl.h>
+  18:framework/lib/flashdb/fdb_utils.c **** 
+  19:framework/lib/flashdb/fdb_utils.c **** #define FDB_LOG_TAG "[utils]"
+  20:framework/lib/flashdb/fdb_utils.c **** 
+  21:framework/lib/flashdb/fdb_utils.c **** static const uint32_t crc32_table[] =
+  22:framework/lib/flashdb/fdb_utils.c **** {
+  23:framework/lib/flashdb/fdb_utils.c ****     0x00000000, 0x77073096, 0xee0e612c, 0x990951ba, 0x076dc419, 0x706af48f,
+  24:framework/lib/flashdb/fdb_utils.c ****     0xe963a535, 0x9e6495a3, 0x0edb8832, 0x79dcb8a4, 0xe0d5e91e, 0x97d2d988,
+  25:framework/lib/flashdb/fdb_utils.c ****     0x09b64c2b, 0x7eb17cbd, 0xe7b82d07, 0x90bf1d91, 0x1db71064, 0x6ab020f2,
+  26:framework/lib/flashdb/fdb_utils.c ****     0xf3b97148, 0x84be41de, 0x1adad47d, 0x6ddde4eb, 0xf4d4b551, 0x83d385c7,
+  27:framework/lib/flashdb/fdb_utils.c ****     0x136c9856, 0x646ba8c0, 0xfd62f97a, 0x8a65c9ec, 0x14015c4f, 0x63066cd9,
+  28:framework/lib/flashdb/fdb_utils.c ****     0xfa0f3d63, 0x8d080df5, 0x3b6e20c8, 0x4c69105e, 0xd56041e4, 0xa2677172,
+  29:framework/lib/flashdb/fdb_utils.c ****     0x3c03e4d1, 0x4b04d447, 0xd20d85fd, 0xa50ab56b, 0x35b5a8fa, 0x42b2986c,
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 2
+
+
+  30:framework/lib/flashdb/fdb_utils.c ****     0xdbbbc9d6, 0xacbcf940, 0x32d86ce3, 0x45df5c75, 0xdcd60dcf, 0xabd13d59,
+  31:framework/lib/flashdb/fdb_utils.c ****     0x26d930ac, 0x51de003a, 0xc8d75180, 0xbfd06116, 0x21b4f4b5, 0x56b3c423,
+  32:framework/lib/flashdb/fdb_utils.c ****     0xcfba9599, 0xb8bda50f, 0x2802b89e, 0x5f058808, 0xc60cd9b2, 0xb10be924,
+  33:framework/lib/flashdb/fdb_utils.c ****     0x2f6f7c87, 0x58684c11, 0xc1611dab, 0xb6662d3d, 0x76dc4190, 0x01db7106,
+  34:framework/lib/flashdb/fdb_utils.c ****     0x98d220bc, 0xefd5102a, 0x71b18589, 0x06b6b51f, 0x9fbfe4a5, 0xe8b8d433,
+  35:framework/lib/flashdb/fdb_utils.c ****     0x7807c9a2, 0x0f00f934, 0x9609a88e, 0xe10e9818, 0x7f6a0dbb, 0x086d3d2d,
+  36:framework/lib/flashdb/fdb_utils.c ****     0x91646c97, 0xe6635c01, 0x6b6b51f4, 0x1c6c6162, 0x856530d8, 0xf262004e,
+  37:framework/lib/flashdb/fdb_utils.c ****     0x6c0695ed, 0x1b01a57b, 0x8208f4c1, 0xf50fc457, 0x65b0d9c6, 0x12b7e950,
+  38:framework/lib/flashdb/fdb_utils.c ****     0x8bbeb8ea, 0xfcb9887c, 0x62dd1ddf, 0x15da2d49, 0x8cd37cf3, 0xfbd44c65,
+  39:framework/lib/flashdb/fdb_utils.c ****     0x4db26158, 0x3ab551ce, 0xa3bc0074, 0xd4bb30e2, 0x4adfa541, 0x3dd895d7,
+  40:framework/lib/flashdb/fdb_utils.c ****     0xa4d1c46d, 0xd3d6f4fb, 0x4369e96a, 0x346ed9fc, 0xad678846, 0xda60b8d0,
+  41:framework/lib/flashdb/fdb_utils.c ****     0x44042d73, 0x33031de5, 0xaa0a4c5f, 0xdd0d7cc9, 0x5005713c, 0x270241aa,
+  42:framework/lib/flashdb/fdb_utils.c ****     0xbe0b1010, 0xc90c2086, 0x5768b525, 0x206f85b3, 0xb966d409, 0xce61e49f,
+  43:framework/lib/flashdb/fdb_utils.c ****     0x5edef90e, 0x29d9c998, 0xb0d09822, 0xc7d7a8b4, 0x59b33d17, 0x2eb40d81,
+  44:framework/lib/flashdb/fdb_utils.c ****     0xb7bd5c3b, 0xc0ba6cad, 0xedb88320, 0x9abfb3b6, 0x03b6e20c, 0x74b1d29a,
+  45:framework/lib/flashdb/fdb_utils.c ****     0xead54739, 0x9dd277af, 0x04db2615, 0x73dc1683, 0xe3630b12, 0x94643b84,
+  46:framework/lib/flashdb/fdb_utils.c ****     0x0d6d6a3e, 0x7a6a5aa8, 0xe40ecf0b, 0x9309ff9d, 0x0a00ae27, 0x7d079eb1,
+  47:framework/lib/flashdb/fdb_utils.c ****     0xf00f9344, 0x8708a3d2, 0x1e01f268, 0x6906c2fe, 0xf762575d, 0x806567cb,
+  48:framework/lib/flashdb/fdb_utils.c ****     0x196c3671, 0x6e6b06e7, 0xfed41b76, 0x89d32be0, 0x10da7a5a, 0x67dd4acc,
+  49:framework/lib/flashdb/fdb_utils.c ****     0xf9b9df6f, 0x8ebeeff9, 0x17b7be43, 0x60b08ed5, 0xd6d6a3e8, 0xa1d1937e,
+  50:framework/lib/flashdb/fdb_utils.c ****     0x38d8c2c4, 0x4fdff252, 0xd1bb67f1, 0xa6bc5767, 0x3fb506dd, 0x48b2364b,
+  51:framework/lib/flashdb/fdb_utils.c ****     0xd80d2bda, 0xaf0a1b4c, 0x36034af6, 0x41047a60, 0xdf60efc3, 0xa867df55,
+  52:framework/lib/flashdb/fdb_utils.c ****     0x316e8eef, 0x4669be79, 0xcb61b38c, 0xbc66831a, 0x256fd2a0, 0x5268e236,
+  53:framework/lib/flashdb/fdb_utils.c ****     0xcc0c7795, 0xbb0b4703, 0x220216b9, 0x5505262f, 0xc5ba3bbe, 0xb2bd0b28,
+  54:framework/lib/flashdb/fdb_utils.c ****     0x2bb45a92, 0x5cb36a04, 0xc2d7ffa7, 0xb5d0cf31, 0x2cd99e8b, 0x5bdeae1d,
+  55:framework/lib/flashdb/fdb_utils.c ****     0x9b64c2b0, 0xec63f226, 0x756aa39c, 0x026d930a, 0x9c0906a9, 0xeb0e363f,
+  56:framework/lib/flashdb/fdb_utils.c ****     0x72076785, 0x05005713, 0x95bf4a82, 0xe2b87a14, 0x7bb12bae, 0x0cb61b38,
+  57:framework/lib/flashdb/fdb_utils.c ****     0x92d28e9b, 0xe5d5be0d, 0x7cdcefb7, 0x0bdbdf21, 0x86d3d2d4, 0xf1d4e242,
+  58:framework/lib/flashdb/fdb_utils.c ****     0x68ddb3f8, 0x1fda836e, 0x81be16cd, 0xf6b9265b, 0x6fb077e1, 0x18b74777,
+  59:framework/lib/flashdb/fdb_utils.c ****     0x88085ae6, 0xff0f6a70, 0x66063bca, 0x11010b5c, 0x8f659eff, 0xf862ae69,
+  60:framework/lib/flashdb/fdb_utils.c ****     0x616bffd3, 0x166ccf45, 0xa00ae278, 0xd70dd2ee, 0x4e048354, 0x3903b3c2,
+  61:framework/lib/flashdb/fdb_utils.c ****     0xa7672661, 0xd06016f7, 0x4969474d, 0x3e6e77db, 0xaed16a4a, 0xd9d65adc,
+  62:framework/lib/flashdb/fdb_utils.c ****     0x40df0b66, 0x37d83bf0, 0xa9bcae53, 0xdebb9ec5, 0x47b2cf7f, 0x30b5ffe9,
+  63:framework/lib/flashdb/fdb_utils.c ****     0xbdbdf21c, 0xcabac28a, 0x53b39330, 0x24b4a3a6, 0xbad03605, 0xcdd70693,
+  64:framework/lib/flashdb/fdb_utils.c ****     0x54de5729, 0x23d967bf, 0xb3667a2e, 0xc4614ab8, 0x5d681b02, 0x2a6f2b94,
+  65:framework/lib/flashdb/fdb_utils.c ****     0xb40bbe37, 0xc30c8ea1, 0x5a05df1b, 0x2d02ef8d
+  66:framework/lib/flashdb/fdb_utils.c **** };
+  67:framework/lib/flashdb/fdb_utils.c **** 
+  68:framework/lib/flashdb/fdb_utils.c **** /**
+  69:framework/lib/flashdb/fdb_utils.c ****  * Calculate the CRC32 value of a memory buffer.
+  70:framework/lib/flashdb/fdb_utils.c ****  *
+  71:framework/lib/flashdb/fdb_utils.c ****  * @param crc accumulated CRC32 value, must be 0 on first call
+  72:framework/lib/flashdb/fdb_utils.c ****  * @param buf buffer to calculate CRC32 value for
+  73:framework/lib/flashdb/fdb_utils.c ****  * @param size bytes in buffer
+  74:framework/lib/flashdb/fdb_utils.c ****  *
+  75:framework/lib/flashdb/fdb_utils.c ****  * @return calculated CRC32 value
+  76:framework/lib/flashdb/fdb_utils.c ****  */
+  77:framework/lib/flashdb/fdb_utils.c **** uint32_t fdb_calc_crc32(uint32_t crc, const void *buf, size_t size)
+  78:framework/lib/flashdb/fdb_utils.c **** {
+  30              		.loc 1 78 1 view -0
+  31              		.cfi_startproc
+  32              		@ args = 0, pretend = 0, frame = 0
+  33              		@ frame_needed = 0, uses_anonymous_args = 0
+  34              		@ link register save eliminated.
+  79:framework/lib/flashdb/fdb_utils.c ****     const uint8_t *p;
+  35              		.loc 1 79 5 view .LVU1
+  80:framework/lib/flashdb/fdb_utils.c **** 
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 3
+
+
+  81:framework/lib/flashdb/fdb_utils.c ****     p = (const uint8_t *)buf;
+  36              		.loc 1 81 5 view .LVU2
+  82:framework/lib/flashdb/fdb_utils.c ****     crc = crc ^ ~0U;
+  37              		.loc 1 82 5 view .LVU3
+  38              		.loc 1 82 9 is_stmt 0 view .LVU4
+  39 0000 C043     		mvns	r0, r0
+  40              	.LVL1:
+  83:framework/lib/flashdb/fdb_utils.c **** 
+  84:framework/lib/flashdb/fdb_utils.c ****     while (size--) {
+  41              		.loc 1 84 5 is_stmt 1 view .LVU5
+  42              		.loc 1 84 11 is_stmt 0 view .LVU6
+  43 0002 09E0     		b	.L2
+  44              	.LVL2:
+  45              	.L3:
+  85:framework/lib/flashdb/fdb_utils.c ****         crc = crc32_table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+  46              		.loc 1 85 9 is_stmt 1 view .LVU7
+  47              		.loc 1 85 34 is_stmt 0 view .LVU8
+  48 0004 11F8013B 		ldrb	r3, [r1], #1	@ zero_extendqisi2
+  49              	.LVL3:
+  50              		.loc 1 85 32 view .LVU9
+  51 0008 4340     		eors	r3, r3, r0
+  52              		.loc 1 85 40 view .LVU10
+  53 000a DBB2     		uxtb	r3, r3
+  54              		.loc 1 85 26 view .LVU11
+  55 000c 054A     		ldr	r2, .L4
+  56 000e 52F82330 		ldr	r3, [r2, r3, lsl #2]
+  57              		.loc 1 85 13 view .LVU12
+  58 0012 83EA1020 		eor	r0, r3, r0, lsr #8
+  59              	.LVL4:
+  84:framework/lib/flashdb/fdb_utils.c ****         crc = crc32_table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+  60              		.loc 1 84 16 view .LVU13
+  61 0016 6246     		mov	r2, ip
+  62              	.LVL5:
+  63              	.L2:
+  84:framework/lib/flashdb/fdb_utils.c ****         crc = crc32_table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+  64              		.loc 1 84 12 is_stmt 1 view .LVU14
+  84:framework/lib/flashdb/fdb_utils.c ****         crc = crc32_table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+  65              		.loc 1 84 16 is_stmt 0 view .LVU15
+  66 0018 02F1FF3C 		add	ip, r2, #-1
+  67              	.LVL6:
+  84:framework/lib/flashdb/fdb_utils.c ****         crc = crc32_table[(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+  68              		.loc 1 84 12 view .LVU16
+  69 001c 002A     		cmp	r2, #0
+  70 001e F1D1     		bne	.L3
+  86:framework/lib/flashdb/fdb_utils.c ****     }
+  87:framework/lib/flashdb/fdb_utils.c **** 
+  88:framework/lib/flashdb/fdb_utils.c ****     return crc ^ ~0U;
+  71              		.loc 1 88 5 is_stmt 1 view .LVU17
+  89:framework/lib/flashdb/fdb_utils.c **** }
+  72              		.loc 1 89 1 is_stmt 0 view .LVU18
+  73 0020 C043     		mvns	r0, r0
+  74              	.LVL7:
+  75              		.loc 1 89 1 view .LVU19
+  76 0022 7047     		bx	lr
+  77              	.L5:
+  78              		.align	2
+  79              	.L4:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 4
+
+
+  80 0024 00000000 		.word	crc32_table
+  81              		.cfi_endproc
+  82              	.LFE3:
+  84              		.section	.text._fdb_set_status,"ax",%progbits
+  85              		.align	1
+  86              		.global	_fdb_set_status
+  87              		.syntax unified
+  88              		.thumb
+  89              		.thumb_func
+  91              	_fdb_set_status:
+  92              	.LVL8:
+  93              	.LFB4:
+  90:framework/lib/flashdb/fdb_utils.c **** 
+  91:framework/lib/flashdb/fdb_utils.c **** size_t _fdb_set_status(uint8_t status_table[], size_t status_num, size_t status_index)
+  92:framework/lib/flashdb/fdb_utils.c **** {
+  94              		.loc 1 92 1 is_stmt 1 view -0
+  95              		.cfi_startproc
+  96              		@ args = 0, pretend = 0, frame = 0
+  97              		@ frame_needed = 0, uses_anonymous_args = 0
+  98              		.loc 1 92 1 is_stmt 0 view .LVU21
+  99 0000 38B5     		push	{r3, r4, r5, lr}
+ 100              	.LCFI0:
+ 101              		.cfi_def_cfa_offset 16
+ 102              		.cfi_offset 3, -16
+ 103              		.cfi_offset 4, -12
+ 104              		.cfi_offset 5, -8
+ 105              		.cfi_offset 14, -4
+ 106 0002 0546     		mov	r5, r0
+ 107 0004 1446     		mov	r4, r2
+  93:framework/lib/flashdb/fdb_utils.c ****     size_t byte_index = SIZE_MAX;
+ 108              		.loc 1 93 5 is_stmt 1 view .LVU22
+ 109              	.LVL9:
+  94:framework/lib/flashdb/fdb_utils.c ****     /*
+  95:framework/lib/flashdb/fdb_utils.c ****      * | write garn |       status0       |       status1       |      status2         |       stat
+  96:framework/lib/flashdb/fdb_utils.c ****      * --------------------------------------------------------------------------------------------
+  97:framework/lib/flashdb/fdb_utils.c ****      * |    1bit    | 0xFF                | 0x7F                |  0x3F                |  0x1F
+  98:framework/lib/flashdb/fdb_utils.c ****      * --------------------------------------------------------------------------------------------
+  99:framework/lib/flashdb/fdb_utils.c ****      * |    8bit    | 0xFF FF FF          | 0x00 FF FF          |  0x00 00 FF          |  0x00 00 0
+ 100:framework/lib/flashdb/fdb_utils.c ****      * --------------------------------------------------------------------------------------------
+ 101:framework/lib/flashdb/fdb_utils.c ****      * |   32bit    | 0xFFFFFFFF FFFFFFFF | 0x00FFFFFF FFFFFFFF |  0x00FFFFFF 00FFFFFF |  0x00FFFFF
+ 102:framework/lib/flashdb/fdb_utils.c ****      * |            | 0xFFFFFFFF          | 0xFFFFFFFF          |  0xFFFFFFFF          |  0x00FFFFF
+ 103:framework/lib/flashdb/fdb_utils.c ****      * --------------------------------------------------------------------------------------------
+ 104:framework/lib/flashdb/fdb_utils.c ****      * |            | 0xFFFFFFFF FFFFFFFF | 0x00FFFFFF FFFFFFFF |  0x00FFFFFF FFFFFFFF |  0x00FFFFF
+ 105:framework/lib/flashdb/fdb_utils.c ****      * |   64bit    | 0xFFFFFFFF FFFFFFFF | 0xFFFFFFFF FFFFFFFF |  0x00FFFFFF FFFFFFFF |  0x00FFFFF
+ 106:framework/lib/flashdb/fdb_utils.c ****      * |            | 0xFFFFFFFF FFFFFFFF | 0xFFFFFFFF FFFFFFFF |  0xFFFFFFFF FFFFFFFF |  0x00FFFFF
+ 107:framework/lib/flashdb/fdb_utils.c ****      */
+ 108:framework/lib/flashdb/fdb_utils.c ****     memset(status_table, FDB_BYTE_ERASED, FDB_STATUS_TABLE_SIZE(status_num));
+ 110              		.loc 1 108 5 view .LVU23
+ 111              		.loc 1 108 43 is_stmt 0 view .LVU24
+ 112 0006 C900     		lsls	r1, r1, #3
+ 113              	.LVL10:
+ 114              		.loc 1 108 43 view .LVU25
+ 115 0008 4A1E     		subs	r2, r1, #1
+ 116              	.LVL11:
+ 117              		.loc 1 108 5 view .LVU26
+ 118 000a D208     		lsrs	r2, r2, #3
+ 119 000c FF21     		movs	r1, #255
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 5
+
+
+ 120 000e FFF7FEFF 		bl	memset
+ 121              	.LVL12:
+ 109:framework/lib/flashdb/fdb_utils.c ****     if (status_index > 0) {
+ 122              		.loc 1 109 5 is_stmt 1 view .LVU27
+ 123              		.loc 1 109 8 is_stmt 0 view .LVU28
+ 124 0012 1CB1     		cbz	r4, .L8
+ 110:framework/lib/flashdb/fdb_utils.c **** #if (FDB_WRITE_GRAN == 1)
+ 111:framework/lib/flashdb/fdb_utils.c ****         byte_index = (status_index - 1) / 8;
+ 112:framework/lib/flashdb/fdb_utils.c **** #if (FDB_BYTE_ERASED == 0xFF)
+ 113:framework/lib/flashdb/fdb_utils.c ****         status_table[byte_index] &= (0x00ff >> (status_index % 8));
+ 114:framework/lib/flashdb/fdb_utils.c **** #else
+ 115:framework/lib/flashdb/fdb_utils.c ****         status_table[byte_index] |= (0x00ff >> (status_index % 8));
+ 116:framework/lib/flashdb/fdb_utils.c **** #endif
+ 117:framework/lib/flashdb/fdb_utils.c **** #else
+ 118:framework/lib/flashdb/fdb_utils.c ****         byte_index = (status_index - 1) * (FDB_WRITE_GRAN / 8);
+ 125              		.loc 1 118 9 is_stmt 1 view .LVU29
+ 126              		.loc 1 118 20 is_stmt 0 view .LVU30
+ 127 0014 601E     		subs	r0, r4, #1
+ 128              	.LVL13:
+ 119:framework/lib/flashdb/fdb_utils.c ****         status_table[byte_index] = FDB_BYTE_WRITTEN;
+ 129              		.loc 1 119 9 is_stmt 1 view .LVU31
+ 130              		.loc 1 119 34 is_stmt 0 view .LVU32
+ 131 0016 0023     		movs	r3, #0
+ 132 0018 2B54     		strb	r3, [r5, r0]
+ 133              	.LVL14:
+ 134              	.L6:
+ 120:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_WRITE_GRAN == 1 */
+ 121:framework/lib/flashdb/fdb_utils.c ****     }
+ 122:framework/lib/flashdb/fdb_utils.c **** 
+ 123:framework/lib/flashdb/fdb_utils.c ****     return byte_index;
+ 124:framework/lib/flashdb/fdb_utils.c **** }
+ 135              		.loc 1 124 1 view .LVU33
+ 136 001a 38BD     		pop	{r3, r4, r5, pc}
+ 137              	.LVL15:
+ 138              	.L8:
+  93:framework/lib/flashdb/fdb_utils.c ****     /*
+ 139              		.loc 1 93 12 view .LVU34
+ 140 001c 4FF0FF30 		mov	r0, #-1
+ 123:framework/lib/flashdb/fdb_utils.c **** }
+ 141              		.loc 1 123 5 is_stmt 1 view .LVU35
+ 123:framework/lib/flashdb/fdb_utils.c **** }
+ 142              		.loc 1 123 12 is_stmt 0 view .LVU36
+ 143 0020 FBE7     		b	.L6
+ 144              		.cfi_endproc
+ 145              	.LFE4:
+ 147              		.section	.text._fdb_get_status,"ax",%progbits
+ 148              		.align	1
+ 149              		.global	_fdb_get_status
+ 150              		.syntax unified
+ 151              		.thumb
+ 152              		.thumb_func
+ 154              	_fdb_get_status:
+ 155              	.LVL16:
+ 156              	.LFB5:
+ 125:framework/lib/flashdb/fdb_utils.c **** 
+ 126:framework/lib/flashdb/fdb_utils.c **** size_t _fdb_get_status(uint8_t status_table[], size_t status_num)
+ 127:framework/lib/flashdb/fdb_utils.c **** {
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 6
+
+
+ 157              		.loc 1 127 1 is_stmt 1 view -0
+ 158              		.cfi_startproc
+ 159              		@ args = 0, pretend = 0, frame = 0
+ 160              		@ frame_needed = 0, uses_anonymous_args = 0
+ 161              		@ link register save eliminated.
+ 128:framework/lib/flashdb/fdb_utils.c ****     size_t i = 0, status_num_bak = --status_num;
+ 162              		.loc 1 128 5 view .LVU38
+ 163              		.loc 1 128 19 is_stmt 0 view .LVU39
+ 164 0000 0139     		subs	r1, r1, #1
+ 165              	.LVL17:
+ 129:framework/lib/flashdb/fdb_utils.c **** 
+ 130:framework/lib/flashdb/fdb_utils.c ****     while (status_num --) {
+ 166              		.loc 1 130 5 is_stmt 1 view .LVU40
+ 128:framework/lib/flashdb/fdb_utils.c ****     size_t i = 0, status_num_bak = --status_num;
+ 167              		.loc 1 128 19 is_stmt 0 view .LVU41
+ 168 0002 0B46     		mov	r3, r1
+ 128:framework/lib/flashdb/fdb_utils.c ****     size_t i = 0, status_num_bak = --status_num;
+ 169              		.loc 1 128 12 view .LVU42
+ 170 0004 4FF0000C 		mov	ip, #0
+ 171              		.loc 1 130 11 view .LVU43
+ 172 0008 02E0     		b	.L11
+ 173              	.LVL18:
+ 174              	.L14:
+ 131:framework/lib/flashdb/fdb_utils.c ****         /* get the first 0 position from end address to start address */
+ 132:framework/lib/flashdb/fdb_utils.c **** #if (FDB_WRITE_GRAN == 1)
+ 133:framework/lib/flashdb/fdb_utils.c ****         if ((status_table[status_num / 8] & (0x80 >> (status_num % 8))) == 0x00) {
+ 134:framework/lib/flashdb/fdb_utils.c ****             break;
+ 135:framework/lib/flashdb/fdb_utils.c ****         }
+ 136:framework/lib/flashdb/fdb_utils.c **** #else /*  (FDB_WRITE_GRAN == 8) ||  (FDB_WRITE_GRAN == 32) ||  (FDB_WRITE_GRAN == 64) */
+ 137:framework/lib/flashdb/fdb_utils.c ****         if (status_table[status_num * FDB_WRITE_GRAN / 8] == FDB_BYTE_WRITTEN) {
+ 138:framework/lib/flashdb/fdb_utils.c ****             break;
+ 139:framework/lib/flashdb/fdb_utils.c ****         }
+ 140:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_WRITE_GRAN == 1 */
+ 141:framework/lib/flashdb/fdb_utils.c ****         i++;
+ 175              		.loc 1 141 9 is_stmt 1 view .LVU44
+ 176              		.loc 1 141 10 is_stmt 0 view .LVU45
+ 177 000a 0CF1010C 		add	ip, ip, #1
+ 178              	.LVL19:
+ 130:framework/lib/flashdb/fdb_utils.c ****         /* get the first 0 position from end address to start address */
+ 179              		.loc 1 130 23 view .LVU46
+ 180 000e 1346     		mov	r3, r2
+ 181              	.LVL20:
+ 182              	.L11:
+ 130:framework/lib/flashdb/fdb_utils.c ****         /* get the first 0 position from end address to start address */
+ 183              		.loc 1 130 12 is_stmt 1 view .LVU47
+ 130:framework/lib/flashdb/fdb_utils.c ****         /* get the first 0 position from end address to start address */
+ 184              		.loc 1 130 23 is_stmt 0 view .LVU48
+ 185 0010 5A1E     		subs	r2, r3, #1
+ 186              	.LVL21:
+ 130:framework/lib/flashdb/fdb_utils.c ****         /* get the first 0 position from end address to start address */
+ 187              		.loc 1 130 12 view .LVU49
+ 188 0012 23B1     		cbz	r3, .L12
+ 137:framework/lib/flashdb/fdb_utils.c ****             break;
+ 189              		.loc 1 137 9 is_stmt 1 view .LVU50
+ 137:framework/lib/flashdb/fdb_utils.c ****             break;
+ 190              		.loc 1 137 54 is_stmt 0 view .LVU51
+ 191 0014 22F06043 		bic	r3, r2, #-536870912
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 7
+
+
+ 137:framework/lib/flashdb/fdb_utils.c ****             break;
+ 192              		.loc 1 137 25 view .LVU52
+ 193 0018 C35C     		ldrb	r3, [r0, r3]	@ zero_extendqisi2
+ 137:framework/lib/flashdb/fdb_utils.c ****             break;
+ 194              		.loc 1 137 12 view .LVU53
+ 195 001a 002B     		cmp	r3, #0
+ 196 001c F5D1     		bne	.L14
+ 197              	.L12:
+ 142:framework/lib/flashdb/fdb_utils.c ****     }
+ 143:framework/lib/flashdb/fdb_utils.c **** 
+ 144:framework/lib/flashdb/fdb_utils.c ****     return status_num_bak - i;
+ 198              		.loc 1 144 5 is_stmt 1 view .LVU54
+ 145:framework/lib/flashdb/fdb_utils.c **** }
+ 199              		.loc 1 145 1 is_stmt 0 view .LVU55
+ 200 001e A1EB0C00 		sub	r0, r1, ip
+ 201              	.LVL22:
+ 202              		.loc 1 145 1 view .LVU56
+ 203 0022 7047     		bx	lr
+ 204              		.cfi_endproc
+ 205              	.LFE5:
+ 207              		.section	.text.fdb_blob_make,"ax",%progbits
+ 208              		.align	1
+ 209              		.global	fdb_blob_make
+ 210              		.syntax unified
+ 211              		.thumb
+ 212              		.thumb_func
+ 214              	fdb_blob_make:
+ 215              	.LVL23:
+ 216              	.LFB9:
+ 146:framework/lib/flashdb/fdb_utils.c **** 
+ 147:framework/lib/flashdb/fdb_utils.c **** fdb_err_t _fdb_write_status(fdb_db_t db, uint32_t addr, uint8_t status_table[], size_t status_num, 
+ 148:framework/lib/flashdb/fdb_utils.c **** {
+ 149:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 150:framework/lib/flashdb/fdb_utils.c ****     size_t byte_index;
+ 151:framework/lib/flashdb/fdb_utils.c **** 
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_index < status_num);
+ 153:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 154:framework/lib/flashdb/fdb_utils.c **** 
+ 155:framework/lib/flashdb/fdb_utils.c ****     /* set the status first */
+ 156:framework/lib/flashdb/fdb_utils.c ****     byte_index = _fdb_set_status(status_table, status_num, status_index);
+ 157:framework/lib/flashdb/fdb_utils.c **** 
+ 158:framework/lib/flashdb/fdb_utils.c ****     /* the first status table value is all 1, so no need to write flash */
+ 159:framework/lib/flashdb/fdb_utils.c ****     if (byte_index == SIZE_MAX) {
+ 160:framework/lib/flashdb/fdb_utils.c ****         return FDB_NO_ERR;
+ 161:framework/lib/flashdb/fdb_utils.c ****     }
+ 162:framework/lib/flashdb/fdb_utils.c **** #if (FDB_WRITE_GRAN == 1)
+ 163:framework/lib/flashdb/fdb_utils.c ****     result = _fdb_flash_write(db, addr + byte_index, (uint32_t *)&status_table[byte_index], 1, sync
+ 164:framework/lib/flashdb/fdb_utils.c **** #else /*  (FDB_WRITE_GRAN == 8) ||  (FDB_WRITE_GRAN == 32) ||  (FDB_WRITE_GRAN == 64) */
+ 165:framework/lib/flashdb/fdb_utils.c ****     /* write the status by write granularity
+ 166:framework/lib/flashdb/fdb_utils.c ****      * some flash (like stm32 onchip) NOT supported repeated write before erase */
+ 167:framework/lib/flashdb/fdb_utils.c ****     result = _fdb_flash_write(db, addr + byte_index, (uint32_t *) &status_table[byte_index], FDB_WR
+ 168:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_WRITE_GRAN == 1 */
+ 169:framework/lib/flashdb/fdb_utils.c **** 
+ 170:framework/lib/flashdb/fdb_utils.c ****     return result;
+ 171:framework/lib/flashdb/fdb_utils.c **** }
+ 172:framework/lib/flashdb/fdb_utils.c **** 
+ 173:framework/lib/flashdb/fdb_utils.c **** size_t _fdb_read_status(fdb_db_t db, uint32_t addr, uint8_t status_table[], size_t total_num)
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 8
+
+
+ 174:framework/lib/flashdb/fdb_utils.c **** {
+ 175:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 176:framework/lib/flashdb/fdb_utils.c **** 
+ 177:framework/lib/flashdb/fdb_utils.c ****     _fdb_flash_read(db, addr, (uint32_t *) status_table, FDB_STATUS_TABLE_SIZE(total_num));
+ 178:framework/lib/flashdb/fdb_utils.c **** 
+ 179:framework/lib/flashdb/fdb_utils.c ****     return _fdb_get_status(status_table, total_num);
+ 180:framework/lib/flashdb/fdb_utils.c **** }
+ 181:framework/lib/flashdb/fdb_utils.c **** 
+ 182:framework/lib/flashdb/fdb_utils.c **** /*
+ 183:framework/lib/flashdb/fdb_utils.c ****  * find the continue 0xFF flash address to end address
+ 184:framework/lib/flashdb/fdb_utils.c ****  */
+ 185:framework/lib/flashdb/fdb_utils.c **** uint32_t _fdb_continue_ff_addr(fdb_db_t db, uint32_t start, uint32_t end)
+ 186:framework/lib/flashdb/fdb_utils.c **** {
+ 187:framework/lib/flashdb/fdb_utils.c ****     uint8_t buf[32], last_data = FDB_BYTE_WRITTEN;
+ 188:framework/lib/flashdb/fdb_utils.c ****     size_t i, addr = start, read_size;
+ 189:framework/lib/flashdb/fdb_utils.c **** 
+ 190:framework/lib/flashdb/fdb_utils.c ****     for (; start < end; start += sizeof(buf)) {
+ 191:framework/lib/flashdb/fdb_utils.c ****         if (start + sizeof(buf) < end) {
+ 192:framework/lib/flashdb/fdb_utils.c ****             read_size = sizeof(buf);
+ 193:framework/lib/flashdb/fdb_utils.c ****         } else {
+ 194:framework/lib/flashdb/fdb_utils.c ****             read_size = end - start;
+ 195:framework/lib/flashdb/fdb_utils.c ****         }
+ 196:framework/lib/flashdb/fdb_utils.c ****         _fdb_flash_read(db, start, (uint32_t *) buf, read_size);
+ 197:framework/lib/flashdb/fdb_utils.c ****         for (i = 0; i < read_size; i++) {
+ 198:framework/lib/flashdb/fdb_utils.c ****             if (last_data != FDB_BYTE_ERASED && buf[i] == FDB_BYTE_ERASED) {
+ 199:framework/lib/flashdb/fdb_utils.c ****                 addr = start + i;
+ 200:framework/lib/flashdb/fdb_utils.c ****             }
+ 201:framework/lib/flashdb/fdb_utils.c ****             last_data = buf[i];
+ 202:framework/lib/flashdb/fdb_utils.c ****         }
+ 203:framework/lib/flashdb/fdb_utils.c ****     }
+ 204:framework/lib/flashdb/fdb_utils.c **** 
+ 205:framework/lib/flashdb/fdb_utils.c ****     if (last_data == FDB_BYTE_ERASED) {
+ 206:framework/lib/flashdb/fdb_utils.c ****         return FDB_WG_ALIGN(addr);
+ 207:framework/lib/flashdb/fdb_utils.c ****     } else {
+ 208:framework/lib/flashdb/fdb_utils.c ****         return end;
+ 209:framework/lib/flashdb/fdb_utils.c ****     }
+ 210:framework/lib/flashdb/fdb_utils.c **** }
+ 211:framework/lib/flashdb/fdb_utils.c **** 
+ 212:framework/lib/flashdb/fdb_utils.c **** /**
+ 213:framework/lib/flashdb/fdb_utils.c ****  * Make a blob object.
+ 214:framework/lib/flashdb/fdb_utils.c ****  *
+ 215:framework/lib/flashdb/fdb_utils.c ****  * @param blob blob object
+ 216:framework/lib/flashdb/fdb_utils.c ****  * @param value_buf value buffer
+ 217:framework/lib/flashdb/fdb_utils.c ****  * @param buf_len buffer length
+ 218:framework/lib/flashdb/fdb_utils.c ****  *
+ 219:framework/lib/flashdb/fdb_utils.c ****  * @return new blob object
+ 220:framework/lib/flashdb/fdb_utils.c ****  */
+ 221:framework/lib/flashdb/fdb_utils.c **** fdb_blob_t fdb_blob_make(fdb_blob_t blob, const void *value_buf, size_t buf_len)
+ 222:framework/lib/flashdb/fdb_utils.c **** {
+ 217              		.loc 1 222 1 is_stmt 1 view -0
+ 218              		.cfi_startproc
+ 219              		@ args = 0, pretend = 0, frame = 0
+ 220              		@ frame_needed = 0, uses_anonymous_args = 0
+ 221              		@ link register save eliminated.
+ 223:framework/lib/flashdb/fdb_utils.c ****     blob->buf = (void *)value_buf;
+ 222              		.loc 1 223 5 view .LVU58
+ 223              		.loc 1 223 15 is_stmt 0 view .LVU59
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 9
+
+
+ 224 0000 0160     		str	r1, [r0]
+ 224:framework/lib/flashdb/fdb_utils.c ****     blob->size = buf_len;
+ 225              		.loc 1 224 5 is_stmt 1 view .LVU60
+ 226              		.loc 1 224 16 is_stmt 0 view .LVU61
+ 227 0002 4260     		str	r2, [r0, #4]
+ 225:framework/lib/flashdb/fdb_utils.c **** 
+ 226:framework/lib/flashdb/fdb_utils.c ****     return blob;
+ 228              		.loc 1 226 5 is_stmt 1 view .LVU62
+ 227:framework/lib/flashdb/fdb_utils.c **** }
+ 229              		.loc 1 227 1 is_stmt 0 view .LVU63
+ 230 0004 7047     		bx	lr
+ 231              		.cfi_endproc
+ 232              	.LFE9:
+ 234              		.section	.text._fdb_flash_read,"ax",%progbits
+ 235              		.align	1
+ 236              		.global	_fdb_flash_read
+ 237              		.syntax unified
+ 238              		.thumb
+ 239              		.thumb_func
+ 241              	_fdb_flash_read:
+ 242              	.LVL24:
+ 243              	.LFB11:
+ 228:framework/lib/flashdb/fdb_utils.c **** 
+ 229:framework/lib/flashdb/fdb_utils.c **** /**
+ 230:framework/lib/flashdb/fdb_utils.c ****  * Read the blob object in database.
+ 231:framework/lib/flashdb/fdb_utils.c ****  *
+ 232:framework/lib/flashdb/fdb_utils.c ****  * @param db database object
+ 233:framework/lib/flashdb/fdb_utils.c ****  * @param blob blob object
+ 234:framework/lib/flashdb/fdb_utils.c ****  *
+ 235:framework/lib/flashdb/fdb_utils.c ****  * @return read length
+ 236:framework/lib/flashdb/fdb_utils.c ****  */
+ 237:framework/lib/flashdb/fdb_utils.c **** size_t fdb_blob_read(fdb_db_t db, fdb_blob_t blob)
+ 238:framework/lib/flashdb/fdb_utils.c **** {
+ 239:framework/lib/flashdb/fdb_utils.c ****     size_t read_len = blob->size;
+ 240:framework/lib/flashdb/fdb_utils.c **** 
+ 241:framework/lib/flashdb/fdb_utils.c ****     if (read_len > blob->saved.len) {
+ 242:framework/lib/flashdb/fdb_utils.c ****         read_len = blob->saved.len;
+ 243:framework/lib/flashdb/fdb_utils.c ****     }
+ 244:framework/lib/flashdb/fdb_utils.c ****     if (_fdb_flash_read(db, blob->saved.addr, blob->buf, read_len) != FDB_NO_ERR) {
+ 245:framework/lib/flashdb/fdb_utils.c ****         read_len = 0;
+ 246:framework/lib/flashdb/fdb_utils.c ****     }
+ 247:framework/lib/flashdb/fdb_utils.c **** 
+ 248:framework/lib/flashdb/fdb_utils.c ****     return read_len;
+ 249:framework/lib/flashdb/fdb_utils.c **** }
+ 250:framework/lib/flashdb/fdb_utils.c **** 
+ 251:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FILE_MODE
+ 252:framework/lib/flashdb/fdb_utils.c **** extern fdb_err_t _fdb_file_read(fdb_db_t db, uint32_t addr, void *buf, size_t size);
+ 253:framework/lib/flashdb/fdb_utils.c **** extern fdb_err_t _fdb_file_write(fdb_db_t db, uint32_t addr, const void *buf, size_t size, bool syn
+ 254:framework/lib/flashdb/fdb_utils.c **** extern fdb_err_t _fdb_file_erase(fdb_db_t db, uint32_t addr, size_t size);
+ 255:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_USING_FILE_LIBC */
+ 256:framework/lib/flashdb/fdb_utils.c **** 
+ 257:framework/lib/flashdb/fdb_utils.c **** fdb_err_t _fdb_flash_read(fdb_db_t db, uint32_t addr, void *buf, size_t size)
+ 258:framework/lib/flashdb/fdb_utils.c **** {
+ 244              		.loc 1 258 1 is_stmt 1 view -0
+ 245              		.cfi_startproc
+ 246              		@ args = 0, pretend = 0, frame = 0
+ 247              		@ frame_needed = 0, uses_anonymous_args = 0
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 10
+
+
+ 248              		.loc 1 258 1 is_stmt 0 view .LVU65
+ 249 0000 10B5     		push	{r4, lr}
+ 250              	.LCFI1:
+ 251              		.cfi_def_cfa_offset 8
+ 252              		.cfi_offset 4, -8
+ 253              		.cfi_offset 14, -4
+ 259:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 254              		.loc 1 259 5 is_stmt 1 view .LVU66
+ 255              	.LVL25:
+ 260:framework/lib/flashdb/fdb_utils.c **** 
+ 261:framework/lib/flashdb/fdb_utils.c ****     if (db->file_mode) {
+ 256              		.loc 1 261 5 view .LVU67
+ 257              		.loc 1 261 11 is_stmt 0 view .LVU68
+ 258 0002 447E     		ldrb	r4, [r0, #25]	@ zero_extendqisi2
+ 259              		.loc 1 261 8 view .LVU69
+ 260 0004 34B9     		cbnz	r4, .L18
+ 262:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FILE_MODE
+ 263:framework/lib/flashdb/fdb_utils.c ****         return _fdb_file_read(db, addr, buf, size);
+ 264:framework/lib/flashdb/fdb_utils.c **** #else
+ 265:framework/lib/flashdb/fdb_utils.c ****         return FDB_READ_ERR;
+ 266:framework/lib/flashdb/fdb_utils.c **** #endif
+ 267:framework/lib/flashdb/fdb_utils.c ****     } else {
+ 268:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FAL_MODE
+ 269:framework/lib/flashdb/fdb_utils.c ****         if (fal_partition_read(db->storage.part, addr, (uint8_t *) buf, size) < 0) {
+ 261              		.loc 1 269 9 is_stmt 1 view .LVU70
+ 262              		.loc 1 269 13 is_stmt 0 view .LVU71
+ 263 0006 8068     		ldr	r0, [r0, #8]
+ 264              	.LVL26:
+ 265              		.loc 1 269 13 view .LVU72
+ 266 0008 FFF7FEFF 		bl	fal_partition_read
+ 267              	.LVL27:
+ 268              		.loc 1 269 12 discriminator 1 view .LVU73
+ 269 000c 0028     		cmp	r0, #0
+ 270 000e 03DB     		blt	.L19
+ 259:framework/lib/flashdb/fdb_utils.c **** 
+ 271              		.loc 1 259 15 view .LVU74
+ 272 0010 0020     		movs	r0, #0
+ 273              	.L17:
+ 274              	.LVL28:
+ 270:framework/lib/flashdb/fdb_utils.c ****             result = FDB_READ_ERR;
+ 271:framework/lib/flashdb/fdb_utils.c ****         }
+ 272:framework/lib/flashdb/fdb_utils.c **** #endif
+ 273:framework/lib/flashdb/fdb_utils.c ****     }
+ 274:framework/lib/flashdb/fdb_utils.c **** 
+ 275:framework/lib/flashdb/fdb_utils.c ****     return result;
+ 276:framework/lib/flashdb/fdb_utils.c **** }
+ 275              		.loc 1 276 1 view .LVU75
+ 276 0012 10BD     		pop	{r4, pc}
+ 277              	.LVL29:
+ 278              	.L18:
+ 265:framework/lib/flashdb/fdb_utils.c **** #endif
+ 279              		.loc 1 265 16 view .LVU76
+ 280 0014 0220     		movs	r0, #2
+ 281              	.LVL30:
+ 265:framework/lib/flashdb/fdb_utils.c **** #endif
+ 282              		.loc 1 265 16 view .LVU77
+ 283 0016 FCE7     		b	.L17
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 11
+
+
+ 284              	.LVL31:
+ 285              	.L19:
+ 270:framework/lib/flashdb/fdb_utils.c ****             result = FDB_READ_ERR;
+ 286              		.loc 1 270 20 view .LVU78
+ 287 0018 0220     		movs	r0, #2
+ 288 001a FAE7     		b	.L17
+ 289              		.cfi_endproc
+ 290              	.LFE11:
+ 292              		.section	.rodata._fdb_read_status.str1.4,"aMS",%progbits,1
+ 293              		.align	2
+ 294              	.LC0:
+ 295 0000 5B466C61 		.ascii	"[FlashDB][utils]\000"
+ 295      73684442 
+ 295      5D5B7574 
+ 295      696C735D 
+ 295      00
+ 296 0011 000000   		.align	2
+ 297              	.LC1:
+ 298 0014 73746174 		.ascii	"status_table\000"
+ 298      75735F74 
+ 298      61626C65 
+ 298      00
+ 299 0021 000000   		.align	2
+ 300              	.LC2:
+ 301 0024 28257329 		.ascii	"(%s) has assert failed at %s.\012\000"
+ 301      20686173 
+ 301      20617373 
+ 301      65727420 
+ 301      6661696C 
+ 302              		.section	.text._fdb_read_status,"ax",%progbits
+ 303              		.align	1
+ 304              		.global	_fdb_read_status
+ 305              		.syntax unified
+ 306              		.thumb
+ 307              		.thumb_func
+ 309              	_fdb_read_status:
+ 310              	.LVL32:
+ 311              	.LFB7:
+ 174:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 312              		.loc 1 174 1 is_stmt 1 view -0
+ 313              		.cfi_startproc
+ 314              		@ args = 0, pretend = 0, frame = 0
+ 315              		@ frame_needed = 0, uses_anonymous_args = 0
+ 174:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 316              		.loc 1 174 1 is_stmt 0 view .LVU80
+ 317 0000 38B5     		push	{r3, r4, r5, lr}
+ 318              	.LCFI2:
+ 319              		.cfi_def_cfa_offset 16
+ 320              		.cfi_offset 3, -16
+ 321              		.cfi_offset 4, -12
+ 322              		.cfi_offset 5, -8
+ 323              		.cfi_offset 14, -4
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 324              		.loc 1 175 5 is_stmt 1 view .LVU81
+ 325 0002 5AB1     		cbz	r2, .L25
+ 326 0004 1C46     		mov	r4, r3
+ 327 0006 1546     		mov	r5, r2
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 12
+
+
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 328              		.loc 1 175 29 view .LVU82
+ 177:framework/lib/flashdb/fdb_utils.c **** 
+ 329              		.loc 1 177 5 view .LVU83
+ 177:framework/lib/flashdb/fdb_utils.c **** 
+ 330              		.loc 1 177 58 is_stmt 0 view .LVU84
+ 331 0008 DB00     		lsls	r3, r3, #3
+ 332              	.LVL33:
+ 177:framework/lib/flashdb/fdb_utils.c **** 
+ 333              		.loc 1 177 58 view .LVU85
+ 334 000a 013B     		subs	r3, r3, #1
+ 177:framework/lib/flashdb/fdb_utils.c **** 
+ 335              		.loc 1 177 5 view .LVU86
+ 336 000c DB08     		lsrs	r3, r3, #3
+ 337 000e FFF7FEFF 		bl	_fdb_flash_read
+ 338              	.LVL34:
+ 179:framework/lib/flashdb/fdb_utils.c **** }
+ 339              		.loc 1 179 5 is_stmt 1 view .LVU87
+ 179:framework/lib/flashdb/fdb_utils.c **** }
+ 340              		.loc 1 179 12 is_stmt 0 view .LVU88
+ 341 0012 2146     		mov	r1, r4
+ 342 0014 2846     		mov	r0, r5
+ 343 0016 FFF7FEFF 		bl	_fdb_get_status
+ 344              	.LVL35:
+ 180:framework/lib/flashdb/fdb_utils.c **** 
+ 345              		.loc 1 180 1 view .LVU89
+ 346 001a 38BD     		pop	{r3, r4, r5, pc}
+ 347              	.LVL36:
+ 348              	.L25:
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 349              		.loc 1 175 5 is_stmt 1 discriminator 1 view .LVU90
+ 350 001c 0548     		ldr	r0, .L26
+ 351              	.LVL37:
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 352              		.loc 1 175 5 is_stmt 0 discriminator 1 view .LVU91
+ 353 001e FFF7FEFF 		bl	printf
+ 354              	.LVL38:
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 355              		.loc 1 175 5 is_stmt 1 discriminator 1 view .LVU92
+ 356 0022 2020     		movs	r0, #32
+ 357 0024 FFF7FEFF 		bl	putchar
+ 358              	.LVL39:
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 359              		.loc 1 175 5 discriminator 2 view .LVU93
+ 360 0028 034A     		ldr	r2, .L26+4
+ 361 002a 0449     		ldr	r1, .L26+8
+ 362 002c 0448     		ldr	r0, .L26+12
+ 363 002e FFF7FEFF 		bl	printf
+ 364              	.LVL40:
+ 365              	.L23:
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 366              		.loc 1 175 5 view .LVU94
+ 175:framework/lib/flashdb/fdb_utils.c **** 
+ 367              		.loc 1 175 5 view .LVU95
+ 368 0032 FEE7     		b	.L23
+ 369              	.L27:
+ 370              		.align	2
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 13
+
+
+ 371              	.L26:
+ 372 0034 00000000 		.word	.LC0
+ 373 0038 00000000 		.word	__func__.0
+ 374 003c 14000000 		.word	.LC1
+ 375 0040 24000000 		.word	.LC2
+ 376              		.cfi_endproc
+ 377              	.LFE7:
+ 379              		.section	.text._fdb_continue_ff_addr,"ax",%progbits
+ 380              		.align	1
+ 381              		.global	_fdb_continue_ff_addr
+ 382              		.syntax unified
+ 383              		.thumb
+ 384              		.thumb_func
+ 386              	_fdb_continue_ff_addr:
+ 387              	.LVL41:
+ 388              	.LFB8:
+ 186:framework/lib/flashdb/fdb_utils.c ****     uint8_t buf[32], last_data = FDB_BYTE_WRITTEN;
+ 389              		.loc 1 186 1 view -0
+ 390              		.cfi_startproc
+ 391              		@ args = 0, pretend = 0, frame = 32
+ 392              		@ frame_needed = 0, uses_anonymous_args = 0
+ 186:framework/lib/flashdb/fdb_utils.c ****     uint8_t buf[32], last_data = FDB_BYTE_WRITTEN;
+ 393              		.loc 1 186 1 is_stmt 0 view .LVU97
+ 394 0000 2DE9F047 		push	{r4, r5, r6, r7, r8, r9, r10, lr}
+ 395              	.LCFI3:
+ 396              		.cfi_def_cfa_offset 32
+ 397              		.cfi_offset 4, -32
+ 398              		.cfi_offset 5, -28
+ 399              		.cfi_offset 6, -24
+ 400              		.cfi_offset 7, -20
+ 401              		.cfi_offset 8, -16
+ 402              		.cfi_offset 9, -12
+ 403              		.cfi_offset 10, -8
+ 404              		.cfi_offset 14, -4
+ 405 0004 88B0     		sub	sp, sp, #32
+ 406              	.LCFI4:
+ 407              		.cfi_def_cfa_offset 64
+ 408 0006 8246     		mov	r10, r0
+ 409 0008 0E46     		mov	r6, r1
+ 410 000a 1746     		mov	r7, r2
+ 187:framework/lib/flashdb/fdb_utils.c ****     size_t i, addr = start, read_size;
+ 411              		.loc 1 187 5 is_stmt 1 view .LVU98
+ 412              	.LVL42:
+ 188:framework/lib/flashdb/fdb_utils.c **** 
+ 413              		.loc 1 188 5 view .LVU99
+ 190:framework/lib/flashdb/fdb_utils.c ****         if (start + sizeof(buf) < end) {
+ 414              		.loc 1 190 5 view .LVU100
+ 188:framework/lib/flashdb/fdb_utils.c **** 
+ 415              		.loc 1 188 15 is_stmt 0 view .LVU101
+ 416 000c 8946     		mov	r9, r1
+ 187:framework/lib/flashdb/fdb_utils.c ****     size_t i, addr = start, read_size;
+ 417              		.loc 1 187 22 view .LVU102
+ 418 000e 0024     		movs	r4, #0
+ 190:framework/lib/flashdb/fdb_utils.c ****         if (start + sizeof(buf) < end) {
+ 419              		.loc 1 190 5 view .LVU103
+ 420 0010 16E0     		b	.L29
+ 421              	.LVL43:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 14
+
+
+ 422              	.L36:
+ 192:framework/lib/flashdb/fdb_utils.c ****         } else {
+ 423              		.loc 1 192 23 view .LVU104
+ 424 0012 2025     		movs	r5, #32
+ 425 0014 1BE0     		b	.L30
+ 426              	.LVL44:
+ 427              	.L32:
+ 201:framework/lib/flashdb/fdb_utils.c ****         }
+ 428              		.loc 1 201 13 is_stmt 1 view .LVU105
+ 201:framework/lib/flashdb/fdb_utils.c ****         }
+ 429              		.loc 1 201 23 is_stmt 0 view .LVU106
+ 430 0016 03F12002 		add	r2, r3, #32
+ 431 001a 6A44     		add	r2, sp, r2
+ 432 001c 12F8204C 		ldrb	r4, [r2, #-32]	@ zero_extendqisi2
+ 433              	.LVL45:
+ 197:framework/lib/flashdb/fdb_utils.c ****             if (last_data != FDB_BYTE_ERASED && buf[i] == FDB_BYTE_ERASED) {
+ 434              		.loc 1 197 37 is_stmt 1 discriminator 2 view .LVU107
+ 435 0020 0133     		adds	r3, r3, #1
+ 436              	.LVL46:
+ 437              	.L31:
+ 197:framework/lib/flashdb/fdb_utils.c ****             if (last_data != FDB_BYTE_ERASED && buf[i] == FDB_BYTE_ERASED) {
+ 438              		.loc 1 197 23 discriminator 1 view .LVU108
+ 439 0022 AB42     		cmp	r3, r5
+ 440 0024 0BD2     		bcs	.L38
+ 198:framework/lib/flashdb/fdb_utils.c ****                 addr = start + i;
+ 441              		.loc 1 198 13 view .LVU109
+ 198:framework/lib/flashdb/fdb_utils.c ****                 addr = start + i;
+ 442              		.loc 1 198 16 is_stmt 0 view .LVU110
+ 443 0026 FF2C     		cmp	r4, #255
+ 444 0028 F5D0     		beq	.L32
+ 198:framework/lib/flashdb/fdb_utils.c ****                 addr = start + i;
+ 445              		.loc 1 198 52 discriminator 1 view .LVU111
+ 446 002a 03F12002 		add	r2, r3, #32
+ 447 002e 6A44     		add	r2, sp, r2
+ 448 0030 12F8202C 		ldrb	r2, [r2, #-32]	@ zero_extendqisi2
+ 198:framework/lib/flashdb/fdb_utils.c ****                 addr = start + i;
+ 449              		.loc 1 198 46 discriminator 1 view .LVU112
+ 450 0034 FF2A     		cmp	r2, #255
+ 451 0036 EED1     		bne	.L32
+ 199:framework/lib/flashdb/fdb_utils.c ****             }
+ 452              		.loc 1 199 17 is_stmt 1 view .LVU113
+ 199:framework/lib/flashdb/fdb_utils.c ****             }
+ 453              		.loc 1 199 22 is_stmt 0 view .LVU114
+ 454 0038 06EB0309 		add	r9, r6, r3
+ 455              	.LVL47:
+ 199:framework/lib/flashdb/fdb_utils.c ****             }
+ 456              		.loc 1 199 22 view .LVU115
+ 457 003c EBE7     		b	.L32
+ 458              	.LVL48:
+ 459              	.L38:
+ 190:framework/lib/flashdb/fdb_utils.c ****         if (start + sizeof(buf) < end) {
+ 460              		.loc 1 190 31 view .LVU116
+ 461 003e 4646     		mov	r6, r8
+ 462              	.LVL49:
+ 463              	.L29:
+ 190:framework/lib/flashdb/fdb_utils.c ****         if (start + sizeof(buf) < end) {
+ 464              		.loc 1 190 18 is_stmt 1 discriminator 1 view .LVU117
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 15
+
+
+ 465 0040 BE42     		cmp	r6, r7
+ 466 0042 0CD2     		bcs	.L39
+ 191:framework/lib/flashdb/fdb_utils.c ****             read_size = sizeof(buf);
+ 467              		.loc 1 191 9 view .LVU118
+ 191:framework/lib/flashdb/fdb_utils.c ****             read_size = sizeof(buf);
+ 468              		.loc 1 191 19 is_stmt 0 view .LVU119
+ 469 0044 06F12008 		add	r8, r6, #32
+ 191:framework/lib/flashdb/fdb_utils.c ****             read_size = sizeof(buf);
+ 470              		.loc 1 191 12 view .LVU120
+ 471 0048 B845     		cmp	r8, r7
+ 472 004a E2D3     		bcc	.L36
+ 194:framework/lib/flashdb/fdb_utils.c ****         }
+ 473              		.loc 1 194 13 is_stmt 1 view .LVU121
+ 194:framework/lib/flashdb/fdb_utils.c ****         }
+ 474              		.loc 1 194 23 is_stmt 0 view .LVU122
+ 475 004c BD1B     		subs	r5, r7, r6
+ 476              	.LVL50:
+ 477              	.L30:
+ 196:framework/lib/flashdb/fdb_utils.c ****         for (i = 0; i < read_size; i++) {
+ 478              		.loc 1 196 9 is_stmt 1 view .LVU123
+ 479 004e 2B46     		mov	r3, r5
+ 480 0050 6A46     		mov	r2, sp
+ 481 0052 3146     		mov	r1, r6
+ 482 0054 5046     		mov	r0, r10
+ 483 0056 FFF7FEFF 		bl	_fdb_flash_read
+ 484              	.LVL51:
+ 197:framework/lib/flashdb/fdb_utils.c ****             if (last_data != FDB_BYTE_ERASED && buf[i] == FDB_BYTE_ERASED) {
+ 485              		.loc 1 197 9 view .LVU124
+ 197:framework/lib/flashdb/fdb_utils.c ****             if (last_data != FDB_BYTE_ERASED && buf[i] == FDB_BYTE_ERASED) {
+ 486              		.loc 1 197 16 is_stmt 0 view .LVU125
+ 487 005a 0023     		movs	r3, #0
+ 197:framework/lib/flashdb/fdb_utils.c ****             if (last_data != FDB_BYTE_ERASED && buf[i] == FDB_BYTE_ERASED) {
+ 488              		.loc 1 197 9 view .LVU126
+ 489 005c E1E7     		b	.L31
+ 490              	.LVL52:
+ 491              	.L39:
+ 205:framework/lib/flashdb/fdb_utils.c ****         return FDB_WG_ALIGN(addr);
+ 492              		.loc 1 205 5 is_stmt 1 view .LVU127
+ 205:framework/lib/flashdb/fdb_utils.c ****         return FDB_WG_ALIGN(addr);
+ 493              		.loc 1 205 8 is_stmt 0 view .LVU128
+ 494 005e FF2C     		cmp	r4, #255
+ 495 0060 03D0     		beq	.L40
+ 496              	.LVL53:
+ 497              	.L35:
+ 210:framework/lib/flashdb/fdb_utils.c **** 
+ 498              		.loc 1 210 1 view .LVU129
+ 499 0062 3846     		mov	r0, r7
+ 500 0064 08B0     		add	sp, sp, #32
+ 501              	.LCFI5:
+ 502              		.cfi_remember_state
+ 503              		.cfi_def_cfa_offset 32
+ 504              		@ sp needed
+ 505 0066 BDE8F087 		pop	{r4, r5, r6, r7, r8, r9, r10, pc}
+ 506              	.LVL54:
+ 507              	.L40:
+ 508              	.LCFI6:
+ 509              		.cfi_restore_state
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 16
+
+
+ 206:framework/lib/flashdb/fdb_utils.c ****     } else {
+ 510              		.loc 1 206 16 view .LVU130
+ 511 006a 4F46     		mov	r7, r9
+ 512              	.LVL55:
+ 206:framework/lib/flashdb/fdb_utils.c ****     } else {
+ 513              		.loc 1 206 16 view .LVU131
+ 514 006c F9E7     		b	.L35
+ 515              		.cfi_endproc
+ 516              	.LFE8:
+ 518              		.section	.text.fdb_blob_read,"ax",%progbits
+ 519              		.align	1
+ 520              		.global	fdb_blob_read
+ 521              		.syntax unified
+ 522              		.thumb
+ 523              		.thumb_func
+ 525              	fdb_blob_read:
+ 526              	.LVL56:
+ 527              	.LFB10:
+ 238:framework/lib/flashdb/fdb_utils.c ****     size_t read_len = blob->size;
+ 528              		.loc 1 238 1 is_stmt 1 view -0
+ 529              		.cfi_startproc
+ 530              		@ args = 0, pretend = 0, frame = 0
+ 531              		@ frame_needed = 0, uses_anonymous_args = 0
+ 238:framework/lib/flashdb/fdb_utils.c ****     size_t read_len = blob->size;
+ 532              		.loc 1 238 1 is_stmt 0 view .LVU133
+ 533 0000 10B5     		push	{r4, lr}
+ 534              	.LCFI7:
+ 535              		.cfi_def_cfa_offset 8
+ 536              		.cfi_offset 4, -8
+ 537              		.cfi_offset 14, -4
+ 239:framework/lib/flashdb/fdb_utils.c **** 
+ 538              		.loc 1 239 5 is_stmt 1 view .LVU134
+ 239:framework/lib/flashdb/fdb_utils.c **** 
+ 539              		.loc 1 239 12 is_stmt 0 view .LVU135
+ 540 0002 4B68     		ldr	r3, [r1, #4]
+ 541              	.LVL57:
+ 241:framework/lib/flashdb/fdb_utils.c ****         read_len = blob->saved.len;
+ 542              		.loc 1 241 5 is_stmt 1 view .LVU136
+ 241:framework/lib/flashdb/fdb_utils.c ****         read_len = blob->saved.len;
+ 543              		.loc 1 241 31 is_stmt 0 view .LVU137
+ 544 0004 0C69     		ldr	r4, [r1, #16]
+ 241:framework/lib/flashdb/fdb_utils.c ****         read_len = blob->saved.len;
+ 545              		.loc 1 241 8 view .LVU138
+ 546 0006 9C42     		cmp	r4, r3
+ 547 0008 00D3     		bcc	.L42
+ 239:framework/lib/flashdb/fdb_utils.c **** 
+ 548              		.loc 1 239 12 view .LVU139
+ 549 000a 1C46     		mov	r4, r3
+ 550              	.L42:
+ 551              	.LVL58:
+ 244:framework/lib/flashdb/fdb_utils.c ****         read_len = 0;
+ 552              		.loc 1 244 5 is_stmt 1 view .LVU140
+ 244:framework/lib/flashdb/fdb_utils.c ****         read_len = 0;
+ 553              		.loc 1 244 9 is_stmt 0 view .LVU141
+ 554 000c 2346     		mov	r3, r4
+ 555 000e 0A68     		ldr	r2, [r1]
+ 556 0010 C968     		ldr	r1, [r1, #12]
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 17
+
+
+ 557              	.LVL59:
+ 244:framework/lib/flashdb/fdb_utils.c ****         read_len = 0;
+ 558              		.loc 1 244 9 view .LVU142
+ 559 0012 FFF7FEFF 		bl	_fdb_flash_read
+ 560              	.LVL60:
+ 244:framework/lib/flashdb/fdb_utils.c ****         read_len = 0;
+ 561              		.loc 1 244 8 discriminator 1 view .LVU143
+ 562 0016 00B1     		cbz	r0, .L41
+ 245:framework/lib/flashdb/fdb_utils.c ****     }
+ 563              		.loc 1 245 18 view .LVU144
+ 564 0018 0024     		movs	r4, #0
+ 565              	.LVL61:
+ 248:framework/lib/flashdb/fdb_utils.c **** }
+ 566              		.loc 1 248 5 is_stmt 1 view .LVU145
+ 567              	.L41:
+ 249:framework/lib/flashdb/fdb_utils.c **** 
+ 568              		.loc 1 249 1 is_stmt 0 view .LVU146
+ 569 001a 2046     		mov	r0, r4
+ 570 001c 10BD     		pop	{r4, pc}
+ 571              		.cfi_endproc
+ 572              	.LFE10:
+ 574              		.section	.text._fdb_flash_erase,"ax",%progbits
+ 575              		.align	1
+ 576              		.global	_fdb_flash_erase
+ 577              		.syntax unified
+ 578              		.thumb
+ 579              		.thumb_func
+ 581              	_fdb_flash_erase:
+ 582              	.LVL62:
+ 583              	.LFB12:
+ 277:framework/lib/flashdb/fdb_utils.c **** 
+ 278:framework/lib/flashdb/fdb_utils.c **** fdb_err_t _fdb_flash_erase(fdb_db_t db, uint32_t addr, size_t size)
+ 279:framework/lib/flashdb/fdb_utils.c **** {
+ 584              		.loc 1 279 1 is_stmt 1 view -0
+ 585              		.cfi_startproc
+ 586              		@ args = 0, pretend = 0, frame = 0
+ 587              		@ frame_needed = 0, uses_anonymous_args = 0
+ 588              		.loc 1 279 1 is_stmt 0 view .LVU148
+ 589 0000 08B5     		push	{r3, lr}
+ 590              	.LCFI8:
+ 591              		.cfi_def_cfa_offset 8
+ 592              		.cfi_offset 3, -8
+ 593              		.cfi_offset 14, -4
+ 280:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 594              		.loc 1 280 5 is_stmt 1 view .LVU149
+ 595              	.LVL63:
+ 281:framework/lib/flashdb/fdb_utils.c **** 
+ 282:framework/lib/flashdb/fdb_utils.c ****     if (db->file_mode) {
+ 596              		.loc 1 282 5 view .LVU150
+ 597              		.loc 1 282 11 is_stmt 0 view .LVU151
+ 598 0002 437E     		ldrb	r3, [r0, #25]	@ zero_extendqisi2
+ 599              		.loc 1 282 8 view .LVU152
+ 600 0004 0BB1     		cbz	r3, .L51
+ 283:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FILE_MODE
+ 284:framework/lib/flashdb/fdb_utils.c ****         return _fdb_file_erase(db, addr, size);
+ 285:framework/lib/flashdb/fdb_utils.c **** #else
+ 286:framework/lib/flashdb/fdb_utils.c ****         return FDB_ERASE_ERR;
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 18
+
+
+ 601              		.loc 1 286 16 view .LVU153
+ 602 0006 0120     		movs	r0, #1
+ 603              	.LVL64:
+ 604              	.L47:
+ 287:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_USING_FILE_MODE */
+ 288:framework/lib/flashdb/fdb_utils.c ****     } else {
+ 289:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FAL_MODE
+ 290:framework/lib/flashdb/fdb_utils.c ****         if (fal_partition_erase(db->storage.part, addr, size) < 0) {
+ 291:framework/lib/flashdb/fdb_utils.c ****             result = FDB_ERASE_ERR;
+ 292:framework/lib/flashdb/fdb_utils.c ****         }
+ 293:framework/lib/flashdb/fdb_utils.c **** #endif
+ 294:framework/lib/flashdb/fdb_utils.c ****     }
+ 295:framework/lib/flashdb/fdb_utils.c **** 
+ 296:framework/lib/flashdb/fdb_utils.c ****     return result;
+ 297:framework/lib/flashdb/fdb_utils.c **** }
+ 605              		.loc 1 297 1 view .LVU154
+ 606 0008 08BD     		pop	{r3, pc}
+ 607              	.LVL65:
+ 608              	.L51:
+ 290:framework/lib/flashdb/fdb_utils.c ****             result = FDB_ERASE_ERR;
+ 609              		.loc 1 290 9 is_stmt 1 view .LVU155
+ 290:framework/lib/flashdb/fdb_utils.c ****             result = FDB_ERASE_ERR;
+ 610              		.loc 1 290 13 is_stmt 0 view .LVU156
+ 611 000a 8068     		ldr	r0, [r0, #8]
+ 612              	.LVL66:
+ 290:framework/lib/flashdb/fdb_utils.c ****             result = FDB_ERASE_ERR;
+ 613              		.loc 1 290 13 view .LVU157
+ 614 000c FFF7FEFF 		bl	fal_partition_erase
+ 615              	.LVL67:
+ 290:framework/lib/flashdb/fdb_utils.c ****             result = FDB_ERASE_ERR;
+ 616              		.loc 1 290 12 discriminator 1 view .LVU158
+ 617 0010 0028     		cmp	r0, #0
+ 618 0012 01DB     		blt	.L49
+ 280:framework/lib/flashdb/fdb_utils.c **** 
+ 619              		.loc 1 280 15 view .LVU159
+ 620 0014 0020     		movs	r0, #0
+ 621 0016 F7E7     		b	.L47
+ 622              	.L49:
+ 291:framework/lib/flashdb/fdb_utils.c ****         }
+ 623              		.loc 1 291 20 view .LVU160
+ 624 0018 0120     		movs	r0, #1
+ 625 001a F5E7     		b	.L47
+ 626              		.cfi_endproc
+ 627              	.LFE12:
+ 629              		.section	.text._fdb_flash_write,"ax",%progbits
+ 630              		.align	1
+ 631              		.global	_fdb_flash_write
+ 632              		.syntax unified
+ 633              		.thumb
+ 634              		.thumb_func
+ 636              	_fdb_flash_write:
+ 637              	.LVL68:
+ 638              	.LFB13:
+ 298:framework/lib/flashdb/fdb_utils.c **** 
+ 299:framework/lib/flashdb/fdb_utils.c **** fdb_err_t _fdb_flash_write(fdb_db_t db, uint32_t addr, const void *buf, size_t size, bool sync)
+ 300:framework/lib/flashdb/fdb_utils.c **** {
+ 639              		.loc 1 300 1 is_stmt 1 view -0
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 19
+
+
+ 640              		.cfi_startproc
+ 641              		@ args = 4, pretend = 0, frame = 0
+ 642              		@ frame_needed = 0, uses_anonymous_args = 0
+ 643              		.loc 1 300 1 is_stmt 0 view .LVU162
+ 644 0000 10B5     		push	{r4, lr}
+ 645              	.LCFI9:
+ 646              		.cfi_def_cfa_offset 8
+ 647              		.cfi_offset 4, -8
+ 648              		.cfi_offset 14, -4
+ 301:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 649              		.loc 1 301 5 is_stmt 1 view .LVU163
+ 650              	.LVL69:
+ 302:framework/lib/flashdb/fdb_utils.c **** 
+ 303:framework/lib/flashdb/fdb_utils.c ****     if (db->file_mode) {
+ 651              		.loc 1 303 5 view .LVU164
+ 652              		.loc 1 303 11 is_stmt 0 view .LVU165
+ 653 0002 447E     		ldrb	r4, [r0, #25]	@ zero_extendqisi2
+ 654              		.loc 1 303 8 view .LVU166
+ 655 0004 34B9     		cbnz	r4, .L54
+ 304:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FILE_MODE
+ 305:framework/lib/flashdb/fdb_utils.c ****         return _fdb_file_write(db, addr, buf, size, sync);
+ 306:framework/lib/flashdb/fdb_utils.c **** #else
+ 307:framework/lib/flashdb/fdb_utils.c ****         return FDB_WRITE_ERR;
+ 308:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_USING_FILE_MODE */
+ 309:framework/lib/flashdb/fdb_utils.c ****     } else {
+ 310:framework/lib/flashdb/fdb_utils.c **** #ifdef FDB_USING_FAL_MODE
+ 311:framework/lib/flashdb/fdb_utils.c ****         if (fal_partition_write(db->storage.part, addr, (uint8_t *)buf, size) < 0)
+ 656              		.loc 1 311 9 is_stmt 1 view .LVU167
+ 657              		.loc 1 311 13 is_stmt 0 view .LVU168
+ 658 0006 8068     		ldr	r0, [r0, #8]
+ 659              	.LVL70:
+ 660              		.loc 1 311 13 view .LVU169
+ 661 0008 FFF7FEFF 		bl	fal_partition_write
+ 662              	.LVL71:
+ 663              		.loc 1 311 12 discriminator 1 view .LVU170
+ 664 000c 0028     		cmp	r0, #0
+ 665 000e 03DB     		blt	.L55
+ 301:framework/lib/flashdb/fdb_utils.c **** 
+ 666              		.loc 1 301 15 view .LVU171
+ 667 0010 0020     		movs	r0, #0
+ 668              	.L53:
+ 669              	.LVL72:
+ 312:framework/lib/flashdb/fdb_utils.c ****         {
+ 313:framework/lib/flashdb/fdb_utils.c ****             result = FDB_WRITE_ERR;
+ 314:framework/lib/flashdb/fdb_utils.c ****         }
+ 315:framework/lib/flashdb/fdb_utils.c **** #endif
+ 316:framework/lib/flashdb/fdb_utils.c ****     }
+ 317:framework/lib/flashdb/fdb_utils.c **** 
+ 318:framework/lib/flashdb/fdb_utils.c ****     return result;
+ 319:framework/lib/flashdb/fdb_utils.c **** 
+ 320:framework/lib/flashdb/fdb_utils.c **** }
+ 670              		.loc 1 320 1 view .LVU172
+ 671 0012 10BD     		pop	{r4, pc}
+ 672              	.LVL73:
+ 673              	.L54:
+ 307:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_USING_FILE_MODE */
+ 674              		.loc 1 307 16 view .LVU173
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 20
+
+
+ 675 0014 0320     		movs	r0, #3
+ 676              	.LVL74:
+ 307:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_USING_FILE_MODE */
+ 677              		.loc 1 307 16 view .LVU174
+ 678 0016 FCE7     		b	.L53
+ 679              	.LVL75:
+ 680              	.L55:
+ 313:framework/lib/flashdb/fdb_utils.c ****         }
+ 681              		.loc 1 313 20 view .LVU175
+ 682 0018 0320     		movs	r0, #3
+ 683 001a FAE7     		b	.L53
+ 684              		.cfi_endproc
+ 685              	.LFE13:
+ 687              		.section	.rodata._fdb_write_status.str1.4,"aMS",%progbits,1
+ 688              		.align	2
+ 689              	.LC3:
+ 690 0000 73746174 		.ascii	"status_index < status_num\000"
+ 690      75735F69 
+ 690      6E646578 
+ 690      203C2073 
+ 690      74617475 
+ 691              		.section	.text._fdb_write_status,"ax",%progbits
+ 692              		.align	1
+ 693              		.global	_fdb_write_status
+ 694              		.syntax unified
+ 695              		.thumb
+ 696              		.thumb_func
+ 698              	_fdb_write_status:
+ 699              	.LVL76:
+ 700              	.LFB6:
+ 148:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 701              		.loc 1 148 1 is_stmt 1 view -0
+ 702              		.cfi_startproc
+ 703              		@ args = 8, pretend = 0, frame = 0
+ 704              		@ frame_needed = 0, uses_anonymous_args = 0
+ 148:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 705              		.loc 1 148 1 is_stmt 0 view .LVU177
+ 706 0000 70B5     		push	{r4, r5, r6, lr}
+ 707              	.LCFI10:
+ 708              		.cfi_def_cfa_offset 16
+ 709              		.cfi_offset 4, -16
+ 710              		.cfi_offset 5, -12
+ 711              		.cfi_offset 6, -8
+ 712              		.cfi_offset 14, -4
+ 713 0002 82B0     		sub	sp, sp, #8
+ 714              	.LCFI11:
+ 715              		.cfi_def_cfa_offset 24
+ 716 0004 1446     		mov	r4, r2
+ 717 0006 069A     		ldr	r2, [sp, #24]
+ 718              	.LVL77:
+ 149:framework/lib/flashdb/fdb_utils.c ****     size_t byte_index;
+ 719              		.loc 1 149 5 is_stmt 1 view .LVU178
+ 150:framework/lib/flashdb/fdb_utils.c **** 
+ 720              		.loc 1 150 5 view .LVU179
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 721              		.loc 1 152 5 view .LVU180
+ 722 0008 9A42     		cmp	r2, r3
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 21
+
+
+ 723 000a 14D2     		bcs	.L65
+ 724 000c 0546     		mov	r5, r0
+ 725 000e 0E46     		mov	r6, r1
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 726              		.loc 1 152 42 view .LVU181
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 727              		.loc 1 153 5 view .LVU182
+ 728 0010 ECB1     		cbz	r4, .L66
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 729              		.loc 1 153 29 view .LVU183
+ 156:framework/lib/flashdb/fdb_utils.c **** 
+ 730              		.loc 1 156 5 view .LVU184
+ 156:framework/lib/flashdb/fdb_utils.c **** 
+ 731              		.loc 1 156 18 is_stmt 0 view .LVU185
+ 732 0012 1946     		mov	r1, r3
+ 733              	.LVL78:
+ 156:framework/lib/flashdb/fdb_utils.c **** 
+ 734              		.loc 1 156 18 view .LVU186
+ 735 0014 2046     		mov	r0, r4
+ 736              	.LVL79:
+ 156:framework/lib/flashdb/fdb_utils.c **** 
+ 737              		.loc 1 156 18 view .LVU187
+ 738 0016 FFF7FEFF 		bl	_fdb_set_status
+ 739              	.LVL80:
+ 159:framework/lib/flashdb/fdb_utils.c ****         return FDB_NO_ERR;
+ 740              		.loc 1 159 5 is_stmt 1 view .LVU188
+ 159:framework/lib/flashdb/fdb_utils.c ****         return FDB_NO_ERR;
+ 741              		.loc 1 159 8 is_stmt 0 view .LVU189
+ 742 001a B0F1FF3F 		cmp	r0, #-1
+ 743 001e 22D0     		beq	.L63
+ 167:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_WRITE_GRAN == 1 */
+ 744              		.loc 1 167 5 is_stmt 1 view .LVU190
+ 167:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_WRITE_GRAN == 1 */
+ 745              		.loc 1 167 14 is_stmt 0 view .LVU191
+ 746 0020 9DF81C30 		ldrb	r3, [sp, #28]	@ zero_extendqisi2
+ 747 0024 0093     		str	r3, [sp]
+ 748 0026 0123     		movs	r3, #1
+ 749 0028 2218     		adds	r2, r4, r0
+ 750 002a 8119     		adds	r1, r0, r6
+ 751 002c 2846     		mov	r0, r5
+ 752              	.LVL81:
+ 167:framework/lib/flashdb/fdb_utils.c **** #endif /* FDB_WRITE_GRAN == 1 */
+ 753              		.loc 1 167 14 view .LVU192
+ 754 002e FFF7FEFF 		bl	_fdb_flash_write
+ 755              	.LVL82:
+ 170:framework/lib/flashdb/fdb_utils.c **** }
+ 756              		.loc 1 170 5 is_stmt 1 view .LVU193
+ 757              	.L62:
+ 171:framework/lib/flashdb/fdb_utils.c **** 
+ 758              		.loc 1 171 1 is_stmt 0 view .LVU194
+ 759 0032 02B0     		add	sp, sp, #8
+ 760              	.LCFI12:
+ 761              		.cfi_remember_state
+ 762              		.cfi_def_cfa_offset 16
+ 763              		@ sp needed
+ 764 0034 70BD     		pop	{r4, r5, r6, pc}
+ 765              	.LVL83:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 22
+
+
+ 766              	.L65:
+ 767              	.LCFI13:
+ 768              		.cfi_restore_state
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 769              		.loc 1 152 5 is_stmt 1 discriminator 1 view .LVU195
+ 770 0036 0D48     		ldr	r0, .L67
+ 771              	.LVL84:
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 772              		.loc 1 152 5 is_stmt 0 discriminator 1 view .LVU196
+ 773 0038 FFF7FEFF 		bl	printf
+ 774              	.LVL85:
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 775              		.loc 1 152 5 is_stmt 1 discriminator 1 view .LVU197
+ 776 003c 2020     		movs	r0, #32
+ 777 003e FFF7FEFF 		bl	putchar
+ 778              	.LVL86:
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 779              		.loc 1 152 5 discriminator 2 view .LVU198
+ 780 0042 0B4A     		ldr	r2, .L67+4
+ 781 0044 0B49     		ldr	r1, .L67+8
+ 782 0046 0C48     		ldr	r0, .L67+12
+ 783 0048 FFF7FEFF 		bl	printf
+ 784              	.LVL87:
+ 785              	.L59:
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 786              		.loc 1 152 5 view .LVU199
+ 152:framework/lib/flashdb/fdb_utils.c ****     FDB_ASSERT(status_table);
+ 787              		.loc 1 152 5 view .LVU200
+ 788 004c FEE7     		b	.L59
+ 789              	.LVL88:
+ 790              	.L66:
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 791              		.loc 1 153 5 discriminator 1 view .LVU201
+ 792 004e 0748     		ldr	r0, .L67
+ 793              	.LVL89:
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 794              		.loc 1 153 5 is_stmt 0 discriminator 1 view .LVU202
+ 795 0050 FFF7FEFF 		bl	printf
+ 796              	.LVL90:
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 797              		.loc 1 153 5 is_stmt 1 discriminator 1 view .LVU203
+ 798 0054 2020     		movs	r0, #32
+ 799 0056 FFF7FEFF 		bl	putchar
+ 800              	.LVL91:
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 801              		.loc 1 153 5 discriminator 2 view .LVU204
+ 802 005a 054A     		ldr	r2, .L67+4
+ 803 005c 0749     		ldr	r1, .L67+16
+ 804 005e 0648     		ldr	r0, .L67+12
+ 805 0060 FFF7FEFF 		bl	printf
+ 806              	.LVL92:
+ 807              	.L61:
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 808              		.loc 1 153 5 view .LVU205
+ 153:framework/lib/flashdb/fdb_utils.c **** 
+ 809              		.loc 1 153 5 view .LVU206
+ 810 0064 FEE7     		b	.L61
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 23
+
+
+ 811              	.LVL93:
+ 812              	.L63:
+ 160:framework/lib/flashdb/fdb_utils.c ****     }
+ 813              		.loc 1 160 16 is_stmt 0 view .LVU207
+ 814 0066 0020     		movs	r0, #0
+ 815              	.LVL94:
+ 160:framework/lib/flashdb/fdb_utils.c ****     }
+ 816              		.loc 1 160 16 view .LVU208
+ 817 0068 E3E7     		b	.L62
+ 818              	.L68:
+ 819 006a 00BF     		.align	2
+ 820              	.L67:
+ 821 006c 00000000 		.word	.LC0
+ 822 0070 00000000 		.word	__func__.1
+ 823 0074 00000000 		.word	.LC3
+ 824 0078 24000000 		.word	.LC2
+ 825 007c 14000000 		.word	.LC1
+ 826              		.cfi_endproc
+ 827              	.LFE6:
+ 829              		.section	.text._fdb_flash_write_align,"ax",%progbits
+ 830              		.align	1
+ 831              		.global	_fdb_flash_write_align
+ 832              		.syntax unified
+ 833              		.thumb
+ 834              		.thumb_func
+ 836              	_fdb_flash_write_align:
+ 837              	.LVL95:
+ 838              	.LFB14:
+ 321:framework/lib/flashdb/fdb_utils.c **** 
+ 322:framework/lib/flashdb/fdb_utils.c **** fdb_err_t _fdb_flash_write_align(fdb_db_t db, uint32_t addr, const uint32_t *buf, size_t size)
+ 323:framework/lib/flashdb/fdb_utils.c **** {
+ 839              		.loc 1 323 1 is_stmt 1 view -0
+ 840              		.cfi_startproc
+ 841              		@ args = 0, pretend = 0, frame = 0
+ 842              		@ frame_needed = 0, uses_anonymous_args = 0
+ 324:framework/lib/flashdb/fdb_utils.c ****     fdb_err_t result = FDB_NO_ERR;
+ 843              		.loc 1 324 5 view .LVU210
+ 325:framework/lib/flashdb/fdb_utils.c ****     size_t align_remain;
+ 844              		.loc 1 325 5 view .LVU211
+ 326:framework/lib/flashdb/fdb_utils.c **** 
+ 327:framework/lib/flashdb/fdb_utils.c **** #if (FDB_WRITE_GRAN / 8 > 0)
+ 328:framework/lib/flashdb/fdb_utils.c ****     uint8_t align_data[FDB_WRITE_GRAN / 8];
+ 845              		.loc 1 328 5 view .LVU212
+ 329:framework/lib/flashdb/fdb_utils.c ****     size_t align_data_size = sizeof(align_data);
+ 846              		.loc 1 329 5 view .LVU213
+ 330:framework/lib/flashdb/fdb_utils.c **** #else
+ 331:framework/lib/flashdb/fdb_utils.c ****     /* For compatibility with C89 */
+ 332:framework/lib/flashdb/fdb_utils.c ****     uint8_t align_data_u8, *align_data = &align_data_u8;
+ 333:framework/lib/flashdb/fdb_utils.c ****     size_t align_data_size = 1;
+ 334:framework/lib/flashdb/fdb_utils.c **** #endif
+ 335:framework/lib/flashdb/fdb_utils.c **** 
+ 336:framework/lib/flashdb/fdb_utils.c ****     memset(align_data, FDB_BYTE_ERASED, align_data_size);
+ 847              		.loc 1 336 5 view .LVU214
+ 337:framework/lib/flashdb/fdb_utils.c ****     if(FDB_WG_ALIGN_DOWN(size) > 0) {
+ 848              		.loc 1 337 5 view .LVU215
+ 849              		.loc 1 337 7 is_stmt 0 view .LVU216
+ 850 0000 0BB9     		cbnz	r3, .L76
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 24
+
+
+ 324:framework/lib/flashdb/fdb_utils.c ****     size_t align_remain;
+ 851              		.loc 1 324 15 view .LVU217
+ 852 0002 0020     		movs	r0, #0
+ 853              	.LVL96:
+ 338:framework/lib/flashdb/fdb_utils.c ****         result = _fdb_flash_write(db, addr, buf, FDB_WG_ALIGN_DOWN(size), false);
+ 339:framework/lib/flashdb/fdb_utils.c ****     }
+ 340:framework/lib/flashdb/fdb_utils.c **** 
+ 341:framework/lib/flashdb/fdb_utils.c ****     align_remain = size - FDB_WG_ALIGN_DOWN(size);
+ 854              		.loc 1 341 5 is_stmt 1 view .LVU218
+ 342:framework/lib/flashdb/fdb_utils.c ****     if (result == FDB_NO_ERR && align_remain) {
+ 855              		.loc 1 342 5 view .LVU219
+ 343:framework/lib/flashdb/fdb_utils.c ****         memcpy(align_data, (uint8_t *) buf + FDB_WG_ALIGN_DOWN(size), align_remain);
+ 344:framework/lib/flashdb/fdb_utils.c ****         result = _fdb_flash_write(db, addr + FDB_WG_ALIGN_DOWN(size), (uint32_t *) align_data,
+ 345:framework/lib/flashdb/fdb_utils.c ****                 align_data_size, false);
+ 346:framework/lib/flashdb/fdb_utils.c ****     }
+ 347:framework/lib/flashdb/fdb_utils.c **** 
+ 348:framework/lib/flashdb/fdb_utils.c ****     return result;
+ 856              		.loc 1 348 5 view .LVU220
+ 349:framework/lib/flashdb/fdb_utils.c **** }...
+ 857              		.loc 1 349 1 is_stmt 0 view .LVU221
+ 858 0004 7047     		bx	lr
+ 859              	.LVL97:
+ 860              	.L76:
+ 323:framework/lib/flashdb/fdb_utils.c **** {
+ 861              		.loc 1 323 1 view .LVU222
+ 862 0006 00B5     		push	{lr}
+ 863              	.LCFI14:
+ 864              		.cfi_def_cfa_offset 4
+ 865              		.cfi_offset 14, -4
+ 866 0008 83B0     		sub	sp, sp, #12
+ 867              	.LCFI15:
+ 868              		.cfi_def_cfa_offset 16
+ 869 000a 9C46     		mov	ip, r3
+ 338:framework/lib/flashdb/fdb_utils.c ****         result = _fdb_flash_write(db, addr, buf, FDB_WG_ALIGN_DOWN(size), false);
+ 870              		.loc 1 338 9 is_stmt 1 view .LVU223
+ 338:framework/lib/flashdb/fdb_utils.c ****         result = _fdb_flash_write(db, addr, buf, FDB_WG_ALIGN_DOWN(size), false);
+ 871              		.loc 1 338 18 is_stmt 0 view .LVU224
+ 872 000c 0023     		movs	r3, #0
+ 873              	.LVL98:
+ 338:framework/lib/flashdb/fdb_utils.c ****         result = _fdb_flash_write(db, addr, buf, FDB_WG_ALIGN_DOWN(size), false);
+ 874              		.loc 1 338 18 view .LVU225
+ 875 000e 0093     		str	r3, [sp]
+ 876 0010 6346     		mov	r3, ip
+ 877 0012 FFF7FEFF 		bl	_fdb_flash_write
+ 878              	.LVL99:
+ 341:framework/lib/flashdb/fdb_utils.c ****     align_remain = size - FDB_WG_ALIGN_DOWN(size);
+ 879              		.loc 1 341 5 is_stmt 1 view .LVU226
+ 342:framework/lib/flashdb/fdb_utils.c ****     if (result == FDB_NO_ERR && align_remain) {
+ 880              		.loc 1 342 5 view .LVU227
+ 348:framework/lib/flashdb/fdb_utils.c ****     return result;
+ 881              		.loc 1 348 5 view .LVU228
+ 882              		.loc 1 349 1 is_stmt 0 view .LVU229
+ 883 0016 03B0     		add	sp, sp, #12
+ 884              	.LCFI16:
+ 885              		.cfi_def_cfa_offset 4
+ 886              		@ sp needed
+ 887 0018 00BD     		pop	{pc}
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 25
+
+
+ 888              		.cfi_endproc
+ 889              	.LFE14:
+ 891              		.section	.rodata.__func__.0,"a"
+ 892              		.align	2
+ 895              	__func__.0:
+ 896 0000 5F666462 		.ascii	"_fdb_read_status\000"
+ 896      5F726561 
+ 896      645F7374 
+ 896      61747573 
+ 896      00
+ 897              		.section	.rodata.__func__.1,"a"
+ 898              		.align	2
+ 901              	__func__.1:
+ 902 0000 5F666462 		.ascii	"_fdb_write_status\000"
+ 902      5F777269 
+ 902      74655F73 
+ 902      74617475 
+ 902      7300
+ 903              		.section	.rodata.crc32_table,"a"
+ 904              		.align	2
+ 907              	crc32_table:
+ 908 0000 00000000 		.word	0
+ 909 0004 96300777 		.word	1996959894
+ 910 0008 2C610EEE 		.word	-301047508
+ 911 000c BA510999 		.word	-1727442502
+ 912 0010 19C46D07 		.word	124634137
+ 913 0014 8FF46A70 		.word	1886057615
+ 914 0018 35A563E9 		.word	-379345611
+ 915 001c A395649E 		.word	-1637575261
+ 916 0020 3288DB0E 		.word	249268274
+ 917 0024 A4B8DC79 		.word	2044508324
+ 918 0028 1EE9D5E0 		.word	-522852066
+ 919 002c 88D9D297 		.word	-1747789432
+ 920 0030 2B4CB609 		.word	162941995
+ 921 0034 BD7CB17E 		.word	2125561021
+ 922 0038 072DB8E7 		.word	-407360249
+ 923 003c 911DBF90 		.word	-1866523247
+ 924 0040 6410B71D 		.word	498536548
+ 925 0044 F220B06A 		.word	1789927666
+ 926 0048 4871B9F3 		.word	-205950648
+ 927 004c DE41BE84 		.word	-2067906082
+ 928 0050 7DD4DA1A 		.word	450548861
+ 929 0054 EBE4DD6D 		.word	1843258603
+ 930 0058 51B5D4F4 		.word	-187386543
+ 931 005c C785D383 		.word	-2083289657
+ 932 0060 56986C13 		.word	325883990
+ 933 0064 C0A86B64 		.word	1684777152
+ 934 0068 7AF962FD 		.word	-43845254
+ 935 006c ECC9658A 		.word	-1973040660
+ 936 0070 4F5C0114 		.word	335633487
+ 937 0074 D96C0663 		.word	1661365465
+ 938 0078 633D0FFA 		.word	-99664541
+ 939 007c F50D088D 		.word	-1928851979
+ 940 0080 C8206E3B 		.word	997073096
+ 941 0084 5E10694C 		.word	1281953886
+ 942 0088 E44160D5 		.word	-715111964
+ 943 008c 727167A2 		.word	-1570279054
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 26
+
+
+ 944 0090 D1E4033C 		.word	1006888145
+ 945 0094 47D4044B 		.word	1258607687
+ 946 0098 FD850DD2 		.word	-770865667
+ 947 009c 6BB50AA5 		.word	-1526024853
+ 948 00a0 FAA8B535 		.word	901097722
+ 949 00a4 6C98B242 		.word	1119000684
+ 950 00a8 D6C9BBDB 		.word	-608450090
+ 951 00ac 40F9BCAC 		.word	-1396901568
+ 952 00b0 E36CD832 		.word	853044451
+ 953 00b4 755CDF45 		.word	1172266101
+ 954 00b8 CF0DD6DC 		.word	-589951537
+ 955 00bc 593DD1AB 		.word	-1412350631
+ 956 00c0 AC30D926 		.word	651767980
+ 957 00c4 3A00DE51 		.word	1373503546
+ 958 00c8 8051D7C8 		.word	-925412992
+ 959 00cc 1661D0BF 		.word	-1076862698
+ 960 00d0 B5F4B421 		.word	565507253
+ 961 00d4 23C4B356 		.word	1454621731
+ 962 00d8 9995BACF 		.word	-809855591
+ 963 00dc 0FA5BDB8 		.word	-1195530993
+ 964 00e0 9EB80228 		.word	671266974
+ 965 00e4 0888055F 		.word	1594198024
+ 966 00e8 B2D90CC6 		.word	-972236366
+ 967 00ec 24E90BB1 		.word	-1324619484
+ 968 00f0 877C6F2F 		.word	795835527
+ 969 00f4 114C6858 		.word	1483230225
+ 970 00f8 AB1D61C1 		.word	-1050600021
+ 971 00fc 3D2D66B6 		.word	-1234817731
+ 972 0100 9041DC76 		.word	1994146192
+ 973 0104 0671DB01 		.word	31158534
+ 974 0108 BC20D298 		.word	-1731059524
+ 975 010c 2A10D5EF 		.word	-271249366
+ 976 0110 8985B171 		.word	1907459465
+ 977 0114 1FB5B606 		.word	112637215
+ 978 0118 A5E4BF9F 		.word	-1614814043
+ 979 011c 33D4B8E8 		.word	-390540237
+ 980 0120 A2C90778 		.word	2013776290
+ 981 0124 34F9000F 		.word	251722036
+ 982 0128 8EA80996 		.word	-1777751922
+ 983 012c 18980EE1 		.word	-519137256
+ 984 0130 BB0D6A7F 		.word	2137656763
+ 985 0134 2D3D6D08 		.word	141376813
+ 986 0138 976C6491 		.word	-1855689577
+ 987 013c 015C63E6 		.word	-429695999
+ 988 0140 F4516B6B 		.word	1802195444
+ 989 0144 62616C1C 		.word	476864866
+ 990 0148 D8306585 		.word	-2056965928
+ 991 014c 4E0062F2 		.word	-228458418
+ 992 0150 ED95066C 		.word	1812370925
+ 993 0154 7BA5011B 		.word	453092731
+ 994 0158 C1F40882 		.word	-2113342271
+ 995 015c 57C40FF5 		.word	-183516073
+ 996 0160 C6D9B065 		.word	1706088902
+ 997 0164 50E9B712 		.word	314042704
+ 998 0168 EAB8BE8B 		.word	-1950435094
+ 999 016c 7C88B9FC 		.word	-54949764
+ 1000 0170 DF1DDD62 		.word	1658658271
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 27
+
+
+ 1001 0174 492DDA15 		.word	366619977
+ 1002 0178 F37CD38C 		.word	-1932296973
+ 1003 017c 654CD4FB 		.word	-69972891
+ 1004 0180 5861B24D 		.word	1303535960
+ 1005 0184 CE51B53A 		.word	984961486
+ 1006 0188 7400BCA3 		.word	-1547960204
+ 1007 018c E230BBD4 		.word	-725929758
+ 1008 0190 41A5DF4A 		.word	1256170817
+ 1009 0194 D795D83D 		.word	1037604311
+ 1010 0198 6DC4D1A4 		.word	-1529756563
+ 1011 019c FBF4D6D3 		.word	-740887301
+ 1012 01a0 6AE96943 		.word	1131014506
+ 1013 01a4 FCD96E34 		.word	879679996
+ 1014 01a8 468867AD 		.word	-1385723834
+ 1015 01ac D0B860DA 		.word	-631195440
+ 1016 01b0 732D0444 		.word	1141124467
+ 1017 01b4 E51D0333 		.word	855842277
+ 1018 01b8 5F4C0AAA 		.word	-1442165665
+ 1019 01bc C97C0DDD 		.word	-586318647
+ 1020 01c0 3C710550 		.word	1342533948
+ 1021 01c4 AA410227 		.word	654459306
+ 1022 01c8 10100BBE 		.word	-1106571248
+ 1023 01cc 86200CC9 		.word	-921952122
+ 1024 01d0 25B56857 		.word	1466479909
+ 1025 01d4 B3856F20 		.word	544179635
+ 1026 01d8 09D466B9 		.word	-1184443383
+ 1027 01dc 9FE461CE 		.word	-832445281
+ 1028 01e0 0EF9DE5E 		.word	1591671054
+ 1029 01e4 98C9D929 		.word	702138776
+ 1030 01e8 2298D0B0 		.word	-1328506846
+ 1031 01ec B4A8D7C7 		.word	-942167884
+ 1032 01f0 173DB359 		.word	1504918807
+ 1033 01f4 810DB42E 		.word	783551873
+ 1034 01f8 3B5CBDB7 		.word	-1212326853
+ 1035 01fc AD6CBAC0 		.word	-1061524307
+ 1036 0200 2083B8ED 		.word	-306674912
+ 1037 0204 B6B3BF9A 		.word	-1698712650
+ 1038 0208 0CE2B603 		.word	62317068
+ 1039 020c 9AD2B174 		.word	1957810842
+ 1040 0210 3947D5EA 		.word	-355121351
+ 1041 0214 AF77D29D 		.word	-1647151185
+ 1042 0218 1526DB04 		.word	81470997
+ 1043 021c 8316DC73 		.word	1943803523
+ 1044 0220 120B63E3 		.word	-480048366
+ 1045 0224 843B6494 		.word	-1805370492
+ 1046 0228 3E6A6D0D 		.word	225274430
+ 1047 022c A85A6A7A 		.word	2053790376
+ 1048 0230 0BCF0EE4 		.word	-468791541
+ 1049 0234 9DFF0993 		.word	-1828061283
+ 1050 0238 27AE000A 		.word	167816743
+ 1051 023c B19E077D 		.word	2097651377
+ 1052 0240 44930FF0 		.word	-267414716
+ 1053 0244 D2A30887 		.word	-2029476910
+ 1054 0248 68F2011E 		.word	503444072
+ 1055 024c FEC20669 		.word	1762050814
+ 1056 0250 5D5762F7 		.word	-144550051
+ 1057 0254 CB676580 		.word	-2140837941
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 28
+
+
+ 1058 0258 71366C19 		.word	426522225
+ 1059 025c E7066B6E 		.word	1852507879
+ 1060 0260 761BD4FE 		.word	-19653770
+ 1061 0264 E02BD389 		.word	-1982649376
+ 1062 0268 5A7ADA10 		.word	282753626
+ 1063 026c CC4ADD67 		.word	1742555852
+ 1064 0270 6FDFB9F9 		.word	-105259153
+ 1065 0274 F9EFBE8E 		.word	-1900089351
+ 1066 0278 43BEB717 		.word	397917763
+ 1067 027c D58EB060 		.word	1622183637
+ 1068 0280 E8A3D6D6 		.word	-690576408
+ 1069 0284 7E93D1A1 		.word	-1580100738
+ 1070 0288 C4C2D838 		.word	953729732
+ 1071 028c 52F2DF4F 		.word	1340076626
+ 1072 0290 F167BBD1 		.word	-776247311
+ 1073 0294 6757BCA6 		.word	-1497606297
+ 1074 0298 DD06B53F 		.word	1068828381
+ 1075 029c 4B36B248 		.word	1219638859
+ 1076 02a0 DA2B0DD8 		.word	-670225446
+ 1077 02a4 4C1B0AAF 		.word	-1358292148
+ 1078 02a8 F64A0336 		.word	906185462
+ 1079 02ac 607A0441 		.word	1090812512
+ 1080 02b0 C3EF60DF 		.word	-547295293
+ 1081 02b4 55DF67A8 		.word	-1469587627
+ 1082 02b8 EF8E6E31 		.word	829329135
+ 1083 02bc 79BE6946 		.word	1181335161
+ 1084 02c0 8CB361CB 		.word	-882789492
+ 1085 02c4 1A8366BC 		.word	-1134132454
+ 1086 02c8 A0D26F25 		.word	628085408
+ 1087 02cc 36E26852 		.word	1382605366
+ 1088 02d0 95770CCC 		.word	-871598187
+ 1089 02d4 03470BBB 		.word	-1156888829
+ 1090 02d8 B9160222 		.word	570562233
+ 1091 02dc 2F260555 		.word	1426400815
+ 1092 02e0 BE3BBAC5 		.word	-977650754
+ 1093 02e4 280BBDB2 		.word	-1296233688
+ 1094 02e8 925AB42B 		.word	733239954
+ 1095 02ec 046AB35C 		.word	1555261956
+ 1096 02f0 A7FFD7C2 		.word	-1026031705
+ 1097 02f4 31CFD0B5 		.word	-1244606671
+ 1098 02f8 8B9ED92C 		.word	752459403
+ 1099 02fc 1DAEDE5B 		.word	1541320221
+ 1100 0300 B0C2649B 		.word	-1687895376
+ 1101 0304 26F263EC 		.word	-328994266
+ 1102 0308 9CA36A75 		.word	1969922972
+ 1103 030c 0A936D02 		.word	40735498
+ 1104 0310 A906099C 		.word	-1677130071
+ 1105 0314 3F360EEB 		.word	-351390145
+ 1106 0318 85670772 		.word	1913087877
+ 1107 031c 13570005 		.word	83908371
+ 1108 0320 824ABF95 		.word	-1782625662
+ 1109 0324 147AB8E2 		.word	-491226604
+ 1110 0328 AE2BB17B 		.word	2075208622
+ 1111 032c 381BB60C 		.word	213261112
+ 1112 0330 9B8ED292 		.word	-1831694693
+ 1113 0334 0DBED5E5 		.word	-438977011
+ 1114 0338 B7EFDC7C 		.word	2094854071
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 29
+
+
+ 1115 033c 21DFDB0B 		.word	198958881
+ 1116 0340 D4D2D386 		.word	-2032938284
+ 1117 0344 42E2D4F1 		.word	-237706686
+ 1118 0348 F8B3DD68 		.word	1759359992
+ 1119 034c 6E83DA1F 		.word	534414190
+ 1120 0350 CD16BE81 		.word	-2118248755
+ 1121 0354 5B26B9F6 		.word	-155638181
+ 1122 0358 E177B06F 		.word	1873836001
+ 1123 035c 7747B718 		.word	414664567
+ 1124 0360 E65A0888 		.word	-2012718362
+ 1125 0364 706A0FFF 		.word	-15766928
+ 1126 0368 CA3B0666 		.word	1711684554
+ 1127 036c 5C0B0111 		.word	285281116
+ 1128 0370 FF9E658F 		.word	-1889165569
+ 1129 0374 69AE62F8 		.word	-127750551
+ 1130 0378 D3FF6B61 		.word	1634467795
+ 1131 037c 45CF6C16 		.word	376229701
+ 1132 0380 78E20AA0 		.word	-1609899400
+ 1133 0384 EED20DD7 		.word	-686959890
+ 1134 0388 5483044E 		.word	1308918612
+ 1135 038c C2B30339 		.word	956543938
+ 1136 0390 612667A7 		.word	-1486412191
+ 1137 0394 F71660D0 		.word	-799009033
+ 1138 0398 4D476949 		.word	1231636301
+ 1139 039c DB776E3E 		.word	1047427035
+ 1140 03a0 4A6AD1AE 		.word	-1362007478
+ 1141 03a4 DC5AD6D9 		.word	-640263460
+ 1142 03a8 660BDF40 		.word	1088359270
+ 1143 03ac F03BD837 		.word	936918000
+ 1144 03b0 53AEBCA9 		.word	-1447252397
+ 1145 03b4 C59EBBDE 		.word	-558129467
+ 1146 03b8 7FCFB247 		.word	1202900863
+ 1147 03bc E9FFB530 		.word	817233897
+ 1148 03c0 1CF2BDBD 		.word	-1111625188
+ 1149 03c4 8AC2BACA 		.word	-893730166
+ 1150 03c8 3093B353 		.word	1404277552
+ 1151 03cc A6A3B424 		.word	615818150
+ 1152 03d0 0536D0BA 		.word	-1160759803
+ 1153 03d4 9306D7CD 		.word	-841546093
+ 1154 03d8 2957DE54 		.word	1423857449
+ 1155 03dc BF67D923 		.word	601450431
+ 1156 03e0 2E7A66B3 		.word	-1285129682
+ 1157 03e4 B84A61C4 		.word	-1000256840
+ 1158 03e8 021B685D 		.word	1567103746
+ 1159 03ec 942B6F2A 		.word	711928724
+ 1160 03f0 37BE0BB4 		.word	-1274298825
+ 1161 03f4 A18E0CC3 		.word	-1022587231
+ 1162 03f8 1BDF055A 		.word	1510334235
+ 1163 03fc 8DEF022D 		.word	755167117
+ 1164              		.text
+ 1165              	.Letext0:
+ 1166              		.file 2 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 1167              		.file 3 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/inc
+ 1168              		.file 4 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 1169              		.file 5 "framework/lib/fal/fal_def.h"
+ 1170              		.file 6 "framework/lib/flashdb/fdb_def.h"
+ 1171              		.file 7 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 30
+
+
+ 1172              		.file 8 "framework/lib/fal/fal.h"
+ 1173              		.file 9 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 1174              		.file 10 "<built-in>"
+ARM GAS  C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s 			page 31
+
+
+DEFINED SYMBOLS
+                            *ABS*:00000000 fdb_utils.c
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:21     .text.fdb_calc_crc32:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:27     .text.fdb_calc_crc32:00000000 fdb_calc_crc32
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:80     .text.fdb_calc_crc32:00000024 $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:907    .rodata.crc32_table:00000000 crc32_table
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:85     .text._fdb_set_status:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:91     .text._fdb_set_status:00000000 _fdb_set_status
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:148    .text._fdb_get_status:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:154    .text._fdb_get_status:00000000 _fdb_get_status
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:208    .text.fdb_blob_make:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:214    .text.fdb_blob_make:00000000 fdb_blob_make
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:235    .text._fdb_flash_read:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:241    .text._fdb_flash_read:00000000 _fdb_flash_read
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:293    .rodata._fdb_read_status.str1.4:00000000 $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:303    .text._fdb_read_status:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:309    .text._fdb_read_status:00000000 _fdb_read_status
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:372    .text._fdb_read_status:00000034 $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:895    .rodata.__func__.0:00000000 __func__.0
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:380    .text._fdb_continue_ff_addr:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:386    .text._fdb_continue_ff_addr:00000000 _fdb_continue_ff_addr
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:519    .text.fdb_blob_read:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:525    .text.fdb_blob_read:00000000 fdb_blob_read
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:575    .text._fdb_flash_erase:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:581    .text._fdb_flash_erase:00000000 _fdb_flash_erase
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:630    .text._fdb_flash_write:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:636    .text._fdb_flash_write:00000000 _fdb_flash_write
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:688    .rodata._fdb_write_status.str1.4:00000000 $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:692    .text._fdb_write_status:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:698    .text._fdb_write_status:00000000 _fdb_write_status
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:821    .text._fdb_write_status:0000006c $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:901    .rodata.__func__.1:00000000 __func__.1
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:830    .text._fdb_flash_write_align:00000000 $t
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:836    .text._fdb_flash_write_align:00000000 _fdb_flash_write_align
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:892    .rodata.__func__.0:00000000 $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:898    .rodata.__func__.1:00000000 $d
+C:\Users\MG\AppData\Local\Temp\cc9XFrTo.s:904    .rodata.crc32_table:00000000 $d
+
+UNDEFINED SYMBOLS
+memset
+fal_partition_read
+printf
+putchar
+fal_partition_erase
+fal_partition_write

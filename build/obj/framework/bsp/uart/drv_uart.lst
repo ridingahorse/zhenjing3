@@ -1,0 +1,667 @@
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 1
+
+
+   1              		.cpu cortex-m4
+   2              		.arch armv7e-m
+   3              		.fpu fpv4-sp-d16
+   4              		.eabi_attribute 27, 1
+   5              		.eabi_attribute 28, 1
+   6              		.eabi_attribute 20, 1
+   7              		.eabi_attribute 21, 1
+   8              		.eabi_attribute 23, 3
+   9              		.eabi_attribute 24, 1
+  10              		.eabi_attribute 25, 1
+  11              		.eabi_attribute 26, 1
+  12              		.eabi_attribute 30, 1
+  13              		.eabi_attribute 34, 1
+  14              		.eabi_attribute 18, 4
+  15              		.file	"drv_uart.c"
+  16              		.text
+  17              	.Ltext0:
+  18              		.cfi_sections	.debug_frame
+  19              		.file 1 "framework/bsp/uart/drv_uart.c"
+  20              		.section	.text.drv_open,"ax",%progbits
+  21              		.align	1
+  22              		.syntax unified
+  23              		.thumb
+  24              		.thumb_func
+  26              	drv_open:
+  27              	.LVL0:
+  28              	.LFB2:
+   1:framework/bsp/uart/drv_uart.c **** /**
+   2:framework/bsp/uart/drv_uart.c ****  * @file    drv_uart.c
+   3:framework/bsp/uart/drv_uart.c ****  * @brief   drv_uart 公共 API 层实现：把 drvp 的逐字节回调灌入环形缓冲区，
+   4:framework/bsp/uart/drv_uart.c ****  *          向上层提供 read / clr_rxbuf 等软件语义。
+   5:framework/bsp/uart/drv_uart.c ****  */
+   6:framework/bsp/uart/drv_uart.c **** #include "drv_uart.h"
+   7:framework/bsp/uart/drv_uart.c **** #include "loopbuf.h"
+   8:framework/bsp/uart/drv_uart.c **** 
+   9:framework/bsp/uart/drv_uart.c **** #define DRV_UART_RXBUF_SIZE   1024   /* 每个串口接收缓冲区容量 */
+  10:framework/bsp/uart/drv_uart.c **** 
+  11:framework/bsp/uart/drv_uart.c **** static loopbuf_t *lb_uart_rx[DRVP_UART_MAX];   /* 每个串口一个环形缓冲 */
+  12:framework/bsp/uart/drv_uart.c **** 
+  13:framework/bsp/uart/drv_uart.c **** /* drvp 接收中断回调：把单字节扔进对应串口的环形缓冲。运行在中断上下�
+  14:framework/bsp/uart/drv_uart.c **** static void recv_callback(int index, uint8_t dat)
+  15:framework/bsp/uart/drv_uart.c **** {
+  16:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+  17:framework/bsp/uart/drv_uart.c ****         return;
+  18:framework/bsp/uart/drv_uart.c ****     }
+  19:framework/bsp/uart/drv_uart.c ****     if (lb_uart_rx[index] != NULL) {
+  20:framework/bsp/uart/drv_uart.c ****         loopbuf_write(lb_uart_rx[index], &dat, 1);
+  21:framework/bsp/uart/drv_uart.c ****     }
+  22:framework/bsp/uart/drv_uart.c **** }
+  23:framework/bsp/uart/drv_uart.c **** 
+  24:framework/bsp/uart/drv_uart.c **** static int drv_init(int index, uint32_t baudrate)
+  25:framework/bsp/uart/drv_uart.c **** {
+  26:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+  27:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+  28:framework/bsp/uart/drv_uart.c ****     }
+  29:framework/bsp/uart/drv_uart.c **** 
+  30:framework/bsp/uart/drv_uart.c ****     /* 懒创建：该串口的接收缓冲区尚未分配时才建 */
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 2
+
+
+  31:framework/bsp/uart/drv_uart.c ****     if (lb_uart_rx[index] == NULL) {
+  32:framework/bsp/uart/drv_uart.c ****         lb_uart_rx[index] = loopbuf_init(DRV_UART_RXBUF_SIZE);
+  33:framework/bsp/uart/drv_uart.c ****         if (lb_uart_rx[index] == NULL) {
+  34:framework/bsp/uart/drv_uart.c ****             return UART_ERR_NOMEM;
+  35:framework/bsp/uart/drv_uart.c ****         }
+  36:framework/bsp/uart/drv_uart.c ****     }
+  37:framework/bsp/uart/drv_uart.c **** 
+  38:framework/bsp/uart/drv_uart.c ****     /* 先装回调再初始化外设，避免外设已开但回调未就绪丢失首个字节 */
+  39:framework/bsp/uart/drv_uart.c ****     drvp_uart.set_rx_callback(index, recv_callback);
+  40:framework/bsp/uart/drv_uart.c ****     return drvp_uart.init(index, baudrate);
+  41:framework/bsp/uart/drv_uart.c **** }
+  42:framework/bsp/uart/drv_uart.c **** 
+  43:framework/bsp/uart/drv_uart.c **** static int drv_open(int index)
+  44:framework/bsp/uart/drv_uart.c **** {
+  29              		.loc 1 44 1 view -0
+  30              		.cfi_startproc
+  31              		@ args = 0, pretend = 0, frame = 0
+  32              		@ frame_needed = 0, uses_anonymous_args = 0
+  33              		.loc 1 44 1 is_stmt 0 view .LVU1
+  34 0000 08B5     		push	{r3, lr}
+  35              	.LCFI0:
+  36              		.cfi_def_cfa_offset 8
+  37              		.cfi_offset 3, -8
+  38              		.cfi_offset 14, -4
+  45:framework/bsp/uart/drv_uart.c ****     return drvp_uart.open(index);
+  39              		.loc 1 45 5 is_stmt 1 view .LVU2
+  40              		.loc 1 45 21 is_stmt 0 view .LVU3
+  41 0002 024B     		ldr	r3, .L3
+  42 0004 5B68     		ldr	r3, [r3, #4]
+  43              		.loc 1 45 12 view .LVU4
+  44 0006 9847     		blx	r3
+  45              	.LVL1:
+  46:framework/bsp/uart/drv_uart.c **** }
+  46              		.loc 1 46 1 view .LVU5
+  47 0008 08BD     		pop	{r3, pc}
+  48              	.L4:
+  49 000a 00BF     		.align	2
+  50              	.L3:
+  51 000c 00000000 		.word	drvp_uart
+  52              		.cfi_endproc
+  53              	.LFE2:
+  55              		.section	.text.drv_close,"ax",%progbits
+  56              		.align	1
+  57              		.syntax unified
+  58              		.thumb
+  59              		.thumb_func
+  61              	drv_close:
+  62              	.LVL2:
+  63              	.LFB3:
+  47:framework/bsp/uart/drv_uart.c **** 
+  48:framework/bsp/uart/drv_uart.c **** static int drv_close(int index)
+  49:framework/bsp/uart/drv_uart.c **** {
+  64              		.loc 1 49 1 is_stmt 1 view -0
+  65              		.cfi_startproc
+  66              		@ args = 0, pretend = 0, frame = 0
+  67              		@ frame_needed = 0, uses_anonymous_args = 0
+  68              		.loc 1 49 1 is_stmt 0 view .LVU7
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 3
+
+
+  69 0000 08B5     		push	{r3, lr}
+  70              	.LCFI1:
+  71              		.cfi_def_cfa_offset 8
+  72              		.cfi_offset 3, -8
+  73              		.cfi_offset 14, -4
+  50:framework/bsp/uart/drv_uart.c ****     return drvp_uart.close(index);
+  74              		.loc 1 50 5 is_stmt 1 view .LVU8
+  75              		.loc 1 50 21 is_stmt 0 view .LVU9
+  76 0002 024B     		ldr	r3, .L7
+  77 0004 9B68     		ldr	r3, [r3, #8]
+  78              		.loc 1 50 12 view .LVU10
+  79 0006 9847     		blx	r3
+  80              	.LVL3:
+  51:framework/bsp/uart/drv_uart.c **** }
+  81              		.loc 1 51 1 view .LVU11
+  82 0008 08BD     		pop	{r3, pc}
+  83              	.L8:
+  84 000a 00BF     		.align	2
+  85              	.L7:
+  86 000c 00000000 		.word	drvp_uart
+  87              		.cfi_endproc
+  88              	.LFE3:
+  90              		.section	.text.drv_write,"ax",%progbits
+  91              		.align	1
+  92              		.syntax unified
+  93              		.thumb
+  94              		.thumb_func
+  96              	drv_write:
+  97              	.LVL4:
+  98              	.LFB4:
+  52:framework/bsp/uart/drv_uart.c **** 
+  53:framework/bsp/uart/drv_uart.c **** static int drv_write(int index, uint8_t dat)
+  54:framework/bsp/uart/drv_uart.c **** {
+  99              		.loc 1 54 1 is_stmt 1 view -0
+ 100              		.cfi_startproc
+ 101              		@ args = 0, pretend = 0, frame = 0
+ 102              		@ frame_needed = 0, uses_anonymous_args = 0
+ 103              		.loc 1 54 1 is_stmt 0 view .LVU13
+ 104 0000 08B5     		push	{r3, lr}
+ 105              	.LCFI2:
+ 106              		.cfi_def_cfa_offset 8
+ 107              		.cfi_offset 3, -8
+ 108              		.cfi_offset 14, -4
+  55:framework/bsp/uart/drv_uart.c ****     return drvp_uart.write(index, dat);
+ 109              		.loc 1 55 5 is_stmt 1 view .LVU14
+ 110              		.loc 1 55 21 is_stmt 0 view .LVU15
+ 111 0002 024B     		ldr	r3, .L11
+ 112 0004 DB68     		ldr	r3, [r3, #12]
+ 113              		.loc 1 55 12 view .LVU16
+ 114 0006 9847     		blx	r3
+ 115              	.LVL5:
+  56:framework/bsp/uart/drv_uart.c **** }
+ 116              		.loc 1 56 1 view .LVU17
+ 117 0008 08BD     		pop	{r3, pc}
+ 118              	.L12:
+ 119 000a 00BF     		.align	2
+ 120              	.L11:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 4
+
+
+ 121 000c 00000000 		.word	drvp_uart
+ 122              		.cfi_endproc
+ 123              	.LFE4:
+ 125              		.section	.text.drv_irq_enable,"ax",%progbits
+ 126              		.align	1
+ 127              		.syntax unified
+ 128              		.thumb
+ 129              		.thumb_func
+ 131              	drv_irq_enable:
+ 132              	.LVL6:
+ 133              	.LFB7:
+  57:framework/bsp/uart/drv_uart.c **** 
+  58:framework/bsp/uart/drv_uart.c **** static int drv_read(int index, void *buf, uint32_t len)
+  59:framework/bsp/uart/drv_uart.c **** {
+  60:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+  61:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+  62:framework/bsp/uart/drv_uart.c ****     }
+  63:framework/bsp/uart/drv_uart.c ****     if (lb_uart_rx[index] == NULL) {
+  64:framework/bsp/uart/drv_uart.c ****         return 0;
+  65:framework/bsp/uart/drv_uart.c ****     }
+  66:framework/bsp/uart/drv_uart.c ****     return (int)loopbuf_read(lb_uart_rx[index], buf, len);
+  67:framework/bsp/uart/drv_uart.c **** }
+  68:framework/bsp/uart/drv_uart.c **** 
+  69:framework/bsp/uart/drv_uart.c **** static int drv_clr_rxbuf(int index)
+  70:framework/bsp/uart/drv_uart.c **** {
+  71:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+  72:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+  73:framework/bsp/uart/drv_uart.c ****     }
+  74:framework/bsp/uart/drv_uart.c ****     if (lb_uart_rx[index] != NULL) {
+  75:framework/bsp/uart/drv_uart.c ****         loopbuf_reset(lb_uart_rx[index]);
+  76:framework/bsp/uart/drv_uart.c ****     }
+  77:framework/bsp/uart/drv_uart.c ****     return UART_OK;
+  78:framework/bsp/uart/drv_uart.c **** }
+  79:framework/bsp/uart/drv_uart.c **** 
+  80:framework/bsp/uart/drv_uart.c **** static int drv_irq_enable(int index, drvp_uart_enable_t enable)
+  81:framework/bsp/uart/drv_uart.c **** {
+ 134              		.loc 1 81 1 is_stmt 1 view -0
+ 135              		.cfi_startproc
+ 136              		@ args = 0, pretend = 0, frame = 0
+ 137              		@ frame_needed = 0, uses_anonymous_args = 0
+ 138              		.loc 1 81 1 is_stmt 0 view .LVU19
+ 139 0000 08B5     		push	{r3, lr}
+ 140              	.LCFI3:
+ 141              		.cfi_def_cfa_offset 8
+ 142              		.cfi_offset 3, -8
+ 143              		.cfi_offset 14, -4
+  82:framework/bsp/uart/drv_uart.c ****     return drvp_uart.irq_enable(index, enable);
+ 144              		.loc 1 82 5 is_stmt 1 view .LVU20
+ 145              		.loc 1 82 21 is_stmt 0 view .LVU21
+ 146 0002 024B     		ldr	r3, .L15
+ 147 0004 5B69     		ldr	r3, [r3, #20]
+ 148              		.loc 1 82 12 view .LVU22
+ 149 0006 9847     		blx	r3
+ 150              	.LVL7:
+  83:framework/bsp/uart/drv_uart.c **** }
+ 151              		.loc 1 83 1 view .LVU23
+ 152 0008 08BD     		pop	{r3, pc}
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 5
+
+
+ 153              	.L16:
+ 154 000a 00BF     		.align	2
+ 155              	.L15:
+ 156 000c 00000000 		.word	drvp_uart
+ 157              		.cfi_endproc
+ 158              	.LFE7:
+ 160              		.section	.text.drv_clr_rxbuf,"ax",%progbits
+ 161              		.align	1
+ 162              		.syntax unified
+ 163              		.thumb
+ 164              		.thumb_func
+ 166              	drv_clr_rxbuf:
+ 167              	.LVL8:
+ 168              	.LFB6:
+  70:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 169              		.loc 1 70 1 is_stmt 1 view -0
+ 170              		.cfi_startproc
+ 171              		@ args = 0, pretend = 0, frame = 0
+ 172              		@ frame_needed = 0, uses_anonymous_args = 0
+  71:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+ 173              		.loc 1 71 5 view .LVU25
+  71:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+ 174              		.loc 1 71 8 is_stmt 0 view .LVU26
+ 175 0000 0428     		cmp	r0, #4
+ 176 0002 08D8     		bhi	.L19
+  70:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 177              		.loc 1 70 1 view .LVU27
+ 178 0004 08B5     		push	{r3, lr}
+ 179              	.LCFI4:
+ 180              		.cfi_def_cfa_offset 8
+ 181              		.cfi_offset 3, -8
+ 182              		.cfi_offset 14, -4
+  74:framework/bsp/uart/drv_uart.c ****         loopbuf_reset(lb_uart_rx[index]);
+ 183              		.loc 1 74 5 is_stmt 1 view .LVU28
+  74:framework/bsp/uart/drv_uart.c ****         loopbuf_reset(lb_uart_rx[index]);
+ 184              		.loc 1 74 19 is_stmt 0 view .LVU29
+ 185 0006 064B     		ldr	r3, .L25
+ 186 0008 53F82000 		ldr	r0, [r3, r0, lsl #2]
+ 187              	.LVL9:
+  74:framework/bsp/uart/drv_uart.c ****         loopbuf_reset(lb_uart_rx[index]);
+ 188              		.loc 1 74 8 view .LVU30
+ 189 000c 30B1     		cbz	r0, .L20
+  75:framework/bsp/uart/drv_uart.c ****     }
+ 190              		.loc 1 75 9 is_stmt 1 view .LVU31
+ 191 000e FFF7FEFF 		bl	loopbuf_reset
+ 192              	.LVL10:
+  77:framework/bsp/uart/drv_uart.c **** }
+ 193              		.loc 1 77 12 is_stmt 0 view .LVU32
+ 194 0012 0020     		movs	r0, #0
+ 195              	.L17:
+  78:framework/bsp/uart/drv_uart.c **** 
+ 196              		.loc 1 78 1 view .LVU33
+ 197 0014 08BD     		pop	{r3, pc}
+ 198              	.LVL11:
+ 199              	.L19:
+ 200              	.LCFI5:
+ 201              		.cfi_def_cfa_offset 0
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 6
+
+
+ 202              		.cfi_restore 3
+ 203              		.cfi_restore 14
+  72:framework/bsp/uart/drv_uart.c ****     }
+ 204              		.loc 1 72 16 view .LVU34
+ 205 0016 4FF0FF30 		mov	r0, #-1
+ 206              	.LVL12:
+  78:framework/bsp/uart/drv_uart.c **** 
+ 207              		.loc 1 78 1 view .LVU35
+ 208 001a 7047     		bx	lr
+ 209              	.L20:
+ 210              	.LCFI6:
+ 211              		.cfi_def_cfa_offset 8
+ 212              		.cfi_offset 3, -8
+ 213              		.cfi_offset 14, -4
+  77:framework/bsp/uart/drv_uart.c **** }
+ 214              		.loc 1 77 12 view .LVU36
+ 215 001c 0020     		movs	r0, #0
+ 216 001e F9E7     		b	.L17
+ 217              	.L26:
+ 218              		.align	2
+ 219              	.L25:
+ 220 0020 00000000 		.word	lb_uart_rx
+ 221              		.cfi_endproc
+ 222              	.LFE6:
+ 224              		.section	.text.drv_read,"ax",%progbits
+ 225              		.align	1
+ 226              		.syntax unified
+ 227              		.thumb
+ 228              		.thumb_func
+ 230              	drv_read:
+ 231              	.LVL13:
+ 232              	.LFB5:
+  59:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 233              		.loc 1 59 1 is_stmt 1 view -0
+ 234              		.cfi_startproc
+ 235              		@ args = 0, pretend = 0, frame = 0
+ 236              		@ frame_needed = 0, uses_anonymous_args = 0
+  60:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+ 237              		.loc 1 60 5 view .LVU38
+  60:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+ 238              		.loc 1 60 8 is_stmt 0 view .LVU39
+ 239 0000 0428     		cmp	r0, #4
+ 240 0002 07D8     		bhi	.L29
+  59:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 241              		.loc 1 59 1 view .LVU40
+ 242 0004 08B5     		push	{r3, lr}
+ 243              	.LCFI7:
+ 244              		.cfi_def_cfa_offset 8
+ 245              		.cfi_offset 3, -8
+ 246              		.cfi_offset 14, -4
+  63:framework/bsp/uart/drv_uart.c ****         return 0;
+ 247              		.loc 1 63 5 is_stmt 1 view .LVU41
+  63:framework/bsp/uart/drv_uart.c ****         return 0;
+ 248              		.loc 1 63 19 is_stmt 0 view .LVU42
+ 249 0006 064B     		ldr	r3, .L35
+ 250 0008 53F82000 		ldr	r0, [r3, r0, lsl #2]
+ 251              	.LVL14:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 7
+
+
+  63:framework/bsp/uart/drv_uart.c ****         return 0;
+ 252              		.loc 1 63 8 view .LVU43
+ 253 000c 28B1     		cbz	r0, .L30
+  66:framework/bsp/uart/drv_uart.c **** }
+ 254              		.loc 1 66 5 is_stmt 1 view .LVU44
+  66:framework/bsp/uart/drv_uart.c **** }
+ 255              		.loc 1 66 17 is_stmt 0 view .LVU45
+ 256 000e FFF7FEFF 		bl	loopbuf_read
+ 257              	.LVL15:
+ 258              	.L27:
+  67:framework/bsp/uart/drv_uart.c **** 
+ 259              		.loc 1 67 1 view .LVU46
+ 260 0012 08BD     		pop	{r3, pc}
+ 261              	.LVL16:
+ 262              	.L29:
+ 263              	.LCFI8:
+ 264              		.cfi_def_cfa_offset 0
+ 265              		.cfi_restore 3
+ 266              		.cfi_restore 14
+  61:framework/bsp/uart/drv_uart.c ****     }
+ 267              		.loc 1 61 16 view .LVU47
+ 268 0014 4FF0FF30 		mov	r0, #-1
+ 269              	.LVL17:
+  67:framework/bsp/uart/drv_uart.c **** 
+ 270              		.loc 1 67 1 view .LVU48
+ 271 0018 7047     		bx	lr
+ 272              	.L30:
+ 273              	.LCFI9:
+ 274              		.cfi_def_cfa_offset 8
+ 275              		.cfi_offset 3, -8
+ 276              		.cfi_offset 14, -4
+  64:framework/bsp/uart/drv_uart.c ****     }
+ 277              		.loc 1 64 16 view .LVU49
+ 278 001a 0020     		movs	r0, #0
+ 279 001c F9E7     		b	.L27
+ 280              	.L36:
+ 281 001e 00BF     		.align	2
+ 282              	.L35:
+ 283 0020 00000000 		.word	lb_uart_rx
+ 284              		.cfi_endproc
+ 285              	.LFE5:
+ 287              		.section	.text.drv_init,"ax",%progbits
+ 288              		.align	1
+ 289              		.syntax unified
+ 290              		.thumb
+ 291              		.thumb_func
+ 293              	drv_init:
+ 294              	.LVL18:
+ 295              	.LFB1:
+  25:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 296              		.loc 1 25 1 is_stmt 1 view -0
+ 297              		.cfi_startproc
+ 298              		@ args = 0, pretend = 0, frame = 0
+ 299              		@ frame_needed = 0, uses_anonymous_args = 0
+  26:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+ 300              		.loc 1 26 5 view .LVU51
+  26:framework/bsp/uart/drv_uart.c ****         return UART_ERR_INVALID;
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 8
+
+
+ 301              		.loc 1 26 8 is_stmt 0 view .LVU52
+ 302 0000 0428     		cmp	r0, #4
+ 303 0002 1CD8     		bhi	.L40
+  25:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 304              		.loc 1 25 1 view .LVU53
+ 305 0004 70B5     		push	{r4, r5, r6, lr}
+ 306              	.LCFI10:
+ 307              		.cfi_def_cfa_offset 16
+ 308              		.cfi_offset 4, -16
+ 309              		.cfi_offset 5, -12
+ 310              		.cfi_offset 6, -8
+ 311              		.cfi_offset 14, -4
+ 312 0006 0446     		mov	r4, r0
+ 313 0008 0E46     		mov	r6, r1
+  31:framework/bsp/uart/drv_uart.c ****         lb_uart_rx[index] = loopbuf_init(DRV_UART_RXBUF_SIZE);
+ 314              		.loc 1 31 5 is_stmt 1 view .LVU54
+  31:framework/bsp/uart/drv_uart.c ****         lb_uart_rx[index] = loopbuf_init(DRV_UART_RXBUF_SIZE);
+ 315              		.loc 1 31 19 is_stmt 0 view .LVU55
+ 316 000a 0E4B     		ldr	r3, .L47
+ 317 000c 53F82030 		ldr	r3, [r3, r0, lsl #2]
+  31:framework/bsp/uart/drv_uart.c ****         lb_uart_rx[index] = loopbuf_init(DRV_UART_RXBUF_SIZE);
+ 318              		.loc 1 31 8 view .LVU56
+ 319 0010 4BB1     		cbz	r3, .L46
+ 320              	.LVL19:
+ 321              	.L39:
+  39:framework/bsp/uart/drv_uart.c ****     return drvp_uart.init(index, baudrate);
+ 322              		.loc 1 39 5 is_stmt 1 view .LVU57
+  39:framework/bsp/uart/drv_uart.c ****     return drvp_uart.init(index, baudrate);
+ 323              		.loc 1 39 14 is_stmt 0 view .LVU58
+ 324 0012 0D4D     		ldr	r5, .L47+4
+ 325 0014 2B69     		ldr	r3, [r5, #16]
+  39:framework/bsp/uart/drv_uart.c ****     return drvp_uart.init(index, baudrate);
+ 326              		.loc 1 39 5 view .LVU59
+ 327 0016 0D49     		ldr	r1, .L47+8
+ 328 0018 2046     		mov	r0, r4
+ 329 001a 9847     		blx	r3
+ 330              	.LVL20:
+  40:framework/bsp/uart/drv_uart.c **** }
+ 331              		.loc 1 40 5 is_stmt 1 view .LVU60
+  40:framework/bsp/uart/drv_uart.c **** }
+ 332              		.loc 1 40 21 is_stmt 0 view .LVU61
+ 333 001c 2B68     		ldr	r3, [r5]
+  40:framework/bsp/uart/drv_uart.c **** }
+ 334              		.loc 1 40 12 view .LVU62
+ 335 001e 3146     		mov	r1, r6
+ 336 0020 2046     		mov	r0, r4
+ 337 0022 9847     		blx	r3
+ 338              	.LVL21:
+ 339              	.L37:
+  41:framework/bsp/uart/drv_uart.c **** 
+ 340              		.loc 1 41 1 view .LVU63
+ 341 0024 70BD     		pop	{r4, r5, r6, pc}
+ 342              	.LVL22:
+ 343              	.L46:
+  32:framework/bsp/uart/drv_uart.c ****         if (lb_uart_rx[index] == NULL) {
+ 344              		.loc 1 32 9 is_stmt 1 view .LVU64
+  32:framework/bsp/uart/drv_uart.c ****         if (lb_uart_rx[index] == NULL) {
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 9
+
+
+ 345              		.loc 1 32 29 is_stmt 0 view .LVU65
+ 346 0026 4FF48060 		mov	r0, #1024
+ 347              	.LVL23:
+  32:framework/bsp/uart/drv_uart.c ****         if (lb_uart_rx[index] == NULL) {
+ 348              		.loc 1 32 29 view .LVU66
+ 349 002a FFF7FEFF 		bl	loopbuf_init
+ 350              	.LVL24:
+  32:framework/bsp/uart/drv_uart.c ****         if (lb_uart_rx[index] == NULL) {
+ 351              		.loc 1 32 27 discriminator 1 view .LVU67
+ 352 002e 054B     		ldr	r3, .L47
+ 353 0030 43F82400 		str	r0, [r3, r4, lsl #2]
+  33:framework/bsp/uart/drv_uart.c ****             return UART_ERR_NOMEM;
+ 354              		.loc 1 33 9 is_stmt 1 view .LVU68
+  33:framework/bsp/uart/drv_uart.c ****             return UART_ERR_NOMEM;
+ 355              		.loc 1 33 12 is_stmt 0 view .LVU69
+ 356 0034 0028     		cmp	r0, #0
+ 357 0036 ECD1     		bne	.L39
+  34:framework/bsp/uart/drv_uart.c ****         }
+ 358              		.loc 1 34 20 view .LVU70
+ 359 0038 6FF00100 		mvn	r0, #1
+ 360 003c F2E7     		b	.L37
+ 361              	.LVL25:
+ 362              	.L40:
+ 363              	.LCFI11:
+ 364              		.cfi_def_cfa_offset 0
+ 365              		.cfi_restore 4
+ 366              		.cfi_restore 5
+ 367              		.cfi_restore 6
+ 368              		.cfi_restore 14
+  27:framework/bsp/uart/drv_uart.c ****     }
+ 369              		.loc 1 27 16 view .LVU71
+ 370 003e 4FF0FF30 		mov	r0, #-1
+ 371              	.LVL26:
+  41:framework/bsp/uart/drv_uart.c **** 
+ 372              		.loc 1 41 1 view .LVU72
+ 373 0042 7047     		bx	lr
+ 374              	.L48:
+ 375              		.align	2
+ 376              	.L47:
+ 377 0044 00000000 		.word	lb_uart_rx
+ 378 0048 00000000 		.word	drvp_uart
+ 379 004c 00000000 		.word	recv_callback
+ 380              		.cfi_endproc
+ 381              	.LFE1:
+ 383              		.section	.text.recv_callback,"ax",%progbits
+ 384              		.align	1
+ 385              		.syntax unified
+ 386              		.thumb
+ 387              		.thumb_func
+ 389              	recv_callback:
+ 390              	.LVL27:
+ 391              	.LFB0:
+  15:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 392              		.loc 1 15 1 is_stmt 1 view -0
+ 393              		.cfi_startproc
+ 394              		@ args = 0, pretend = 0, frame = 8
+ 395              		@ frame_needed = 0, uses_anonymous_args = 0
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 10
+
+
+  15:framework/bsp/uart/drv_uart.c ****     if (index < 0 || index >= DRVP_UART_MAX) {
+ 396              		.loc 1 15 1 is_stmt 0 view .LVU74
+ 397 0000 00B5     		push	{lr}
+ 398              	.LCFI12:
+ 399              		.cfi_def_cfa_offset 4
+ 400              		.cfi_offset 14, -4
+ 401 0002 83B0     		sub	sp, sp, #12
+ 402              	.LCFI13:
+ 403              		.cfi_def_cfa_offset 16
+ 404 0004 8DF80710 		strb	r1, [sp, #7]
+  16:framework/bsp/uart/drv_uart.c ****         return;
+ 405              		.loc 1 16 5 is_stmt 1 view .LVU75
+  16:framework/bsp/uart/drv_uart.c ****         return;
+ 406              		.loc 1 16 8 is_stmt 0 view .LVU76
+ 407 0008 0428     		cmp	r0, #4
+ 408 000a 08D8     		bhi	.L49
+  19:framework/bsp/uart/drv_uart.c ****         loopbuf_write(lb_uart_rx[index], &dat, 1);
+ 409              		.loc 1 19 5 is_stmt 1 view .LVU77
+  19:framework/bsp/uart/drv_uart.c ****         loopbuf_write(lb_uart_rx[index], &dat, 1);
+ 410              		.loc 1 19 19 is_stmt 0 view .LVU78
+ 411 000c 054B     		ldr	r3, .L52
+ 412 000e 53F82000 		ldr	r0, [r3, r0, lsl #2]
+ 413              	.LVL28:
+  19:framework/bsp/uart/drv_uart.c ****         loopbuf_write(lb_uart_rx[index], &dat, 1);
+ 414              		.loc 1 19 8 view .LVU79
+ 415 0012 20B1     		cbz	r0, .L49
+  20:framework/bsp/uart/drv_uart.c ****     }
+ 416              		.loc 1 20 9 is_stmt 1 view .LVU80
+ 417 0014 0122     		movs	r2, #1
+ 418 0016 0DF10701 		add	r1, sp, #7
+ 419              	.LVL29:
+  20:framework/bsp/uart/drv_uart.c ****     }
+ 420              		.loc 1 20 9 is_stmt 0 view .LVU81
+ 421 001a FFF7FEFF 		bl	loopbuf_write
+ 422              	.LVL30:
+ 423              	.L49:
+  22:framework/bsp/uart/drv_uart.c **** 
+ 424              		.loc 1 22 1 view .LVU82
+ 425 001e 03B0     		add	sp, sp, #12
+ 426              	.LCFI14:
+ 427              		.cfi_def_cfa_offset 4
+ 428              		@ sp needed
+ 429 0020 00BD     		pop	{pc}
+ 430              	.L53:
+ 431 0022 00BF     		.align	2
+ 432              	.L52:
+ 433 0024 00000000 		.word	lb_uart_rx
+ 434              		.cfi_endproc
+ 435              	.LFE0:
+ 437              		.global	uart
+ 438              		.section	.data.uart,"aw"
+ 439              		.align	2
+ 442              	uart:
+ 443 0000 00000000 		.word	do_drv_uart
+ 444              		.section	.data.do_drv_uart,"aw"
+ 445              		.align	2
+ 448              	do_drv_uart:
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 11
+
+
+ 449 0000 00000000 		.word	drv_init
+ 450 0004 00000000 		.word	drv_open
+ 451 0008 00000000 		.word	drv_close
+ 452 000c 00000000 		.word	drv_write
+ 453 0010 00000000 		.word	drv_read
+ 454 0014 00000000 		.word	drv_clr_rxbuf
+ 455 0018 00000000 		.word	drv_irq_enable
+ 456              		.section	.bss.lb_uart_rx,"aw",%nobits
+ 457              		.align	2
+ 460              	lb_uart_rx:
+ 461 0000 00000000 		.space	20
+ 461      00000000 
+ 461      00000000 
+ 461      00000000 
+ 461      00000000 
+ 462              		.text
+ 463              	.Letext0:
+ 464              		.file 2 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 465              		.file 3 "C:\\ST\\STM32CubeCLT_1.22.0\\GNU-tools-for-STM32\\bin/../lib/gcc/arm-none-eabi/14.3.1/../
+ 466              		.file 4 "framework/bsp/uart/drvp_uart.h"
+ 467              		.file 5 "framework/bsp/uart/drv_uart.h"
+ 468              		.file 6 "framework/lib/loopbuf/loopbuf.h"
+ARM GAS  C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s 			page 12
+
+
+DEFINED SYMBOLS
+                            *ABS*:00000000 drv_uart.c
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:21     .text.drv_open:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:26     .text.drv_open:00000000 drv_open
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:51     .text.drv_open:0000000c $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:56     .text.drv_close:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:61     .text.drv_close:00000000 drv_close
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:86     .text.drv_close:0000000c $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:91     .text.drv_write:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:96     .text.drv_write:00000000 drv_write
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:121    .text.drv_write:0000000c $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:126    .text.drv_irq_enable:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:131    .text.drv_irq_enable:00000000 drv_irq_enable
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:156    .text.drv_irq_enable:0000000c $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:161    .text.drv_clr_rxbuf:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:166    .text.drv_clr_rxbuf:00000000 drv_clr_rxbuf
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:220    .text.drv_clr_rxbuf:00000020 $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:460    .bss.lb_uart_rx:00000000 lb_uart_rx
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:225    .text.drv_read:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:230    .text.drv_read:00000000 drv_read
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:283    .text.drv_read:00000020 $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:288    .text.drv_init:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:293    .text.drv_init:00000000 drv_init
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:377    .text.drv_init:00000044 $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:389    .text.recv_callback:00000000 recv_callback
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:384    .text.recv_callback:00000000 $t
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:433    .text.recv_callback:00000024 $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:442    .data.uart:00000000 uart
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:439    .data.uart:00000000 $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:448    .data.do_drv_uart:00000000 do_drv_uart
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:445    .data.do_drv_uart:00000000 $d
+C:\Users\MG\AppData\Local\Temp\ccoR4aqc.s:457    .bss.lb_uart_rx:00000000 $d
+
+UNDEFINED SYMBOLS
+drvp_uart
+loopbuf_reset
+loopbuf_read
+loopbuf_init
+loopbuf_write
