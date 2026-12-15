@@ -90,8 +90,10 @@ fdb_err_t _fdb_init_ex(fdb_db_t db, const char *name, const char *path, fdb_db_t
         FDB_INFO("Error: db total size (%" PRIu32 ") MUST align with sector size (%" PRIu32 ").\n", db->max_size, db->sec_size);
         return FDB_INIT_FAILED;
     }
-    /* must has more than or equal 2 sectors */
-    if (db->max_size / db->sec_size < 2) {
+    /* must has more than or equal 2 sectors; a single-sector KVDB is allowed
+     * for small partitions without GC (full writes return FDB_SAVED_FULL). */
+    if (db->max_size / db->sec_size < 2 &&
+        !(db->type == FDB_DB_TYPE_KV && db->max_size / db->sec_size == 1)) {
         FDB_INFO("Error: db MUST has more than or equal 2 sectors, current has %" PRIu32 " sector(s)\n", db->max_size / db->sec_size);
         return FDB_INIT_FAILED;
     }

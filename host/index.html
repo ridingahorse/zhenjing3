@@ -76,12 +76,110 @@
       <div id="editor"></div>
     </article>
   </section>
+  <section id="grid" data-title="校正表更新" data-icon="▦" hidden>
+    <article>
+      <div class="row"><h2>导入网格</h2><button id="gridTemplate">下载 CSV 模板</button></div>
+      <p>81 × 81 个节点，按行从左下角开始，先沿 +X 再沿 +Y。每个单位为 10⁻⁶。</p>
+      <input type="file" id="gridFile" accept=".csv,.txt,.bin" aria-label="选择校正表">
+      <p id="gridDetails" class="packet" role="status">等待选择文件</p>
+      <div class="gridGuide">
+        <canvas id="gridMap" width="81" height="81" hidden aria-label="网格补偿幅值预览"></canvas>
+        <div><h2>文件格式</h2>
+          <p>CSV / TXT 每行写一组有符号整数 du,dv。带 row,col,du,dv 表头时可打乱顺序，行列编号从 0 开始。</p>
+          <p>BIN 按小端 int16 交替存放 du 和 dv，无文件头。</p>
+          <small id="gridScale"></small></div>
+      </div>
+    </article>
+    <article>
+      <h2>在线更新</h2>
+      <p id="gridLink"></p>
+      <div class="row"><label for="gridProgress">设备已接收</label><b id="gridCount">0 / 6561</b></div>
+      <progress id="gridProgress" max="6561" value="0"></progress>
+      <div class="row"><label for="gridSaved">Flash 已保存</label><b id="savedCount">0 / 6561</b></div>
+      <progress id="gridSaved" max="6561" value="0"></progress>
+      <p id="gridState" role="status">等待更新</p>
+      <div class="row"><button class="primary" id="gridSend" disabled>开始 / 续传</button><button id="gridPause" disabled>暂停</button></div>
+      <p>请在停机、禁光状态下更新。整表校验通过后立即生效，更新过程不发送运动点。</p>
+      <small>暂停或断电后，重新选择同一文件，点击「开始 / 续传」从已保存位置恢复。</small>
+    </article>
+  </section>
+  <section id="params" data-title="参数配置" data-icon="⚙" hidden>
+    <article>
+      <div class="row"><h2>参数表</h2><button id="paramRead">读取参数</button></div>
+      <p>参数保存在控制卡 conf 分区，写入后立即更新 RAM 并持久化到 FlashDB。</p>
+      <div id="paramFields">
+        <label>视场中心 X (mm)<input id="pCenterX" type="number" min="0" max="1310.70" step="0.02" value="0.00"></label>
+        <label>视场中心 Y (mm)<input id="pCenterY" type="number" min="0" max="1310.70" step="0.02" value="0.00"></label>
+        <label>稳定等待 T1 (µs)<input id="pT1" type="number" min="1" max="65535" step="1" value="1000"></label>
+        <label>灼烧时间 T2 (ms)<input id="pT2" type="number" min="0" max="6553.5" step="0.1" value="50.0"></label>
+        <label>光学半角上限 (deg)<input id="pTheta" type="number" min="0.01" max="655.35" step="0.01" value="22.00"></label>
+      </div>
+      <div class="row"><button id="paramWrite" class="primary">写入修改项</button></div>
+      <p id="paramState" role="status"></p>
+      <small>中心 0.02 mm/LSB，T1 1 µs/LSB，T2 100 µs/LSB（界面按 ms 显示），角度 0.01°/LSB。角度上限会影响点动幅面和试算范围。</small>
+    </article>
+    <article>
+      <h2>当前参数</h2>
+      <p id="paramLink" role="status">连接串口后自动读取固件参数表</p>
+      <div id="paramSummary" class="packet">读取后显示原始值</div>
+      <p>0x01 视场中心 X、0x02 视场中心 Y：0.02 mm/LSB，用于减中心与设备信息。</p>
+      <p>0x03 稳定等待 T1：1 µs/LSB，默认 1000 µs。</p>
+      <p>0x04 灼烧时间 T2：100 µs/LSB，默认 500（50 ms）。</p>
+      <p>0x05 光学半角上限：0.01°/LSB，默认 2200（22.00°）。</p>
+      <small>「写入修改项」只发送与当前读取值不同的参数，每条 0x09 命令等待设备应答。</small>
+    </article>
+  </section>
+  <section id="autocal" data-title="自动校正" data-icon="◎" hidden>
+    <article>
+      <div class="row"><h2>摄像头预览</h2><div class="row"><select id="autoCamSelect" aria-label="摄像头"><option value="">默认摄像头</option></select><button id="autoCamToggle">打开摄像头</button></div></div>
+      <p>摄像头对准激光工作平面。点击开始自动校正后会自动移动几个探测点，以激光光斑位置建立像素与毫米映射。</p>
+      <canvas id="autoView" width="640" height="360" aria-label="摄像头预览"></canvas>
+      <video id="autoVideo" playsinline muted hidden></video>
+      <div id="autoCamState" role="status">摄像头未打开</div>
+      <div class="autoDetect">
+        <label>光斑阈值 <input id="autoThreshold" type="range" min="1" max="255" value="235"><b id="autoThresholdLabel">235</b></label>
+        <label>通道<select id="autoChannel"><option value="max">最亮通道</option><option value="r">红</option><option value="g">绿</option><option value="b">蓝</option></select></label>
+      </div>
+      <div id="autoDetectInfo" class="packet">未检测</div>
+      <small>激光由外部手动控制；自动校正只发送目标点并读取摄像头光斑质心。</small>
+    </article>
+    <article>
+      <h2>自动映射</h2>
+      <p>点击开始自动校正后，程序先把激光移到场中心，再向四周移动一小段距离探测光斑位置，自动计算像素到毫米的映射、方向和比例。无需填写视野尺寸或镜像选项。</p>
+      <div class="autoGrid">
+        <label>探测移动距离 (mm)<input id="autoProbe" type="number" min="1" max="400" step="0.02" value="50"></label>
+      </div>
+      <p id="autoMapState" role="status">开始自动校正时自动探测并建立映射</p>
+
+      <h2>采样与闭环设置</h2>
+      <div class="autoGrid">
+        <label>网格点数 N×N<input id="autoN" type="number" min="3" max="15" step="1" value="7"></label>
+        <label>中心 X (mm)<input id="autoCenterX" type="number" step="0.02" value="0"></label>
+        <label>中心 Y (mm)<input id="autoCenterY" type="number" step="0.02" value="0"></label>
+        <label>间距 X (mm)<input id="autoStepX" type="number" min="0.02" step="0.02" value="50"></label>
+        <label>间距 Y (mm)<input id="autoStepY" type="number" min="0.02" step="0.02" value="50"></label>
+        <label>Z (mm)<input id="autoZ" type="number" min="0.1" max="6553.5" step="0.1" value="1000"></label>
+        <label>稳定等待 (ms)<input id="autoSettle" type="number" min="10" max="5000" step="10" value="300"></label>
+        <label>收敛容差 (mm)<input id="autoTol" type="number" min="0.01" step="0.01" value="0.10"></label>
+        <label>最大迭代<input id="autoMaxIter" type="number" min="1" max="20" step="1" value="10"></label>
+      </div>
+      <label class="autoCheck"><input id="autoZeroGrid" type="checkbox" checked> 开始前上传全零校正表（约 5 秒，保证按理想映射起步）</label>
+      <div class="row"><button class="primary" id="autoStart">开始自动校正</button><button id="autoStop" disabled>停止</button></div>
+      <progress id="autoProgress" max="1" value="0"></progress>
+      <p id="autoStatus" role="status">请先连接串口并打开摄像头</p>
+      <p id="autoResultText" class="packet">尚未生成校正表</p>
+      <div class="row"><button id="autoDownloadCsv" disabled>下载 CSV</button><button id="autoDownloadBin" disabled>下载 BIN</button><button id="autoUpload" disabled>上传到设备</button></div>
+      <small>当前 Z 平面下采样矩形外的 81×81 节点填 0；相机视野以外的区域未标定，请谨慎使用。</small>
+    </article>
+  </section>
   <article class="history">
     <div class="row"><h2>收发记录</h2><button id="clear">清空</button></div>
     <div id="log" aria-live="polite"></div>
   </article>
 </main>
 <script src="protocol.js"></script>
+<script src="autocal.js"></script>
 <script src="trajectory.js"></script>
+<script src="calibration.js"></script>
 <script src="app.js"></script>
 </body></html>

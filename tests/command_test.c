@@ -2,10 +2,37 @@
 #include "framework.h"
 #include "parser.h"
 #include "command.h"
+#include "param.h"
 #include <assert.h>
 #include <setjmp.h>
 #include <stdio.h>
 #include <string.h>
+
+static param_table_t params = {0, 0, 1000, 500, 2200};
+
+const param_table_t *param_table(void)
+{
+    return &params;
+}
+
+bool param_write(uint8_t index, uint16_t value)
+{
+    switch (index) {
+    case PARAM_CENTER_X: params.center_x = value; return true;
+    case PARAM_CENTER_Y: params.center_y = value; return true;
+    case PARAM_T1_US: params.t1_us = value; return true;
+    case PARAM_T2_100US: params.t2_100us = value; return true;
+    case PARAM_THETA_MAX: if (!value) return false; params.theta_max = value; return true;
+    default: return false;
+    }
+}
+
+uint8_t calibration_update(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
+{
+    assert(len == 1 && data[0] == 7 && capacity == 64);
+    reply[0] = 9;
+    return 1;
+}
 
 static TaskHandle_t parser, command;
 static jmp_buf idle;
@@ -84,7 +111,15 @@ int main(void)
 {
     static const calibration_config_t config = {0};
     assert(parser_start() && command_start(&config));
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,15,{1,0,0,0,0,0,0,0,0,0,0,1,2,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,18,{1,0,0,0,0,0,0,0,0,0,0,1,2,8,9,16,240,241}});
+    exchange((cmd_msg_t){.cmd=8}, (cmd_msg_t){8,10,{0,0,0,0,0xe8,0x03,0xf4,0x01,0x98,0x08}});
+    exchange((cmd_msg_t){9,3,{3,0xd2,0x04}}, (cmd_msg_t){9,1,{0}});
+    exchange((cmd_msg_t){.cmd=8}, (cmd_msg_t){8,10,{0,0,0,0,0xd2,0x04,0xf4,0x01,0x98,0x08}});
+    exchange((cmd_msg_t){9,3,{0,1,0}}, (cmd_msg_t){9,1,{6}});
+    exchange((cmd_msg_t){9,3,{5,0,0}}, (cmd_msg_t){9,1,{6}});
+    exchange((cmd_msg_t){9,2,{3,1}}, (cmd_msg_t){9,1,{2}});
+    exchange((cmd_msg_t){.cmd=8}, (cmd_msg_t){8,10,{0,0,0,0,0xd2,0x04,0xf4,0x01,0x98,0x08}});
+    exchange((cmd_msg_t){16,1,{7}}, (cmd_msg_t){0,1,{9}});
     exchange((cmd_msg_t){0,2,{85,170}}, (cmd_msg_t){0,2,{85,170}});
     exchange((cmd_msg_t){.cmd=2}, (cmd_msg_t){0,1,{2}});
     exchange((cmd_msg_t){2,6,{0}}, (cmd_msg_t){0,1,{4}});
@@ -94,11 +129,11 @@ int main(void)
     exchange(p, (cmd_msg_t){0,1,{5}});
     assert(points == 0);
     running = true;
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,15,{1,2,0,0,0,0,0,0,0,0,0,1,2,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,18,{1,2,0,0,0,0,0,0,0,0,0,1,2,8,9,16,240,241}});
     exchange(p, (cmd_msg_t){0});
     assert(points == 1 && last.x == -12000 && last.y == 0 && last.h == 8000);
     p.cmd = 240;
     exchange(p, (cmd_msg_t){0});
     assert(points == 2 && last.x == 53536);
-    puts("PASS command discovery, preview, F0/F1 and echo");
+    puts("PASS command discovery, preview, params, F0/F1 and echo");
 }

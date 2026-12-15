@@ -1,6 +1,8 @@
 #include "command.h"
+#include "calibration_table/calibration_update.h"
 #include "app_dma.h"
 #include "parser.h"
+#include "param.h"
 #include "framework.h"
 #include <string.h>
 
@@ -35,10 +37,50 @@ static uint8_t preview(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_
     return 4;
 }
 
+/* 返回 5 个参数，顺序为 0x01~0x05，各为小端 uint16。 */
+static uint8_t get_params(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
+{
+    (void)argv;
+    if (!capacity) return 0;
+    if (argc || capacity < PARAM_COUNT * 2) {
+        reply[0] = CMD_BAD_LENGTH;
+        return 1;
+    }
+    const param_table_t *table = param_table();
+    const uint16_t values[PARAM_COUNT] = {
+        table->center_x, table->center_y, table->t1_us,
+        table->t2_100us, table->theta_max,
+    };
+    for (unsigned i = 0; i < PARAM_COUNT; ++i) {
+        memcpy(reply + i * 2, &values[i], 2);
+    }
+    return (uint8_t)(PARAM_COUNT * 2);
+}
+
+/* 载荷 index(1) + value(2 小端)。成功回 0，失败回错误码。 */
+static uint8_t set_param(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
+{
+    if (!capacity) return 0;
+    if (argc != 3) {
+        reply[0] = CMD_BAD_LENGTH;
+        return 1;
+    }
+    uint16_t value = (uint16_t)(argv[1] | ((uint16_t)argv[2] << 8));
+    if (!param_write(argv[0], value)) {
+        reply[0] = CMD_PARAM_INVALID;
+        return 1;
+    }
+    reply[0] = 0;
+    return 1;
+}
+
 static const cmd_handler_t command_table[] = {
     [CMD_ECHO]  = copy_reply,
     [CMD_INFO]  = device_info,
     [CMD_PREVIEW] = preview,
+    [CMD_GET_PARAMS] = get_params,
+    [CMD_SET_PARAM] = set_param,
+    [CMD_GRID] = calibration_update,
     [CMD_POINT] = copy_reply,
     [CMD_POINT_SIGNED] = copy_reply,
 };
@@ -54,8 +96,10 @@ static uint8_t device_info(uint8_t argc, const uint8_t *argv, uint8_t *reply, ui
     }
     reply[0] = 1;
     reply[1] = (settings->grid ? 1U : 0U) | (app_dma_running() ? 2U : 0U);
-    memcpy(reply + 2, &settings->center_x_mm, 4);
-    memcpy(reply + 6, &settings->center_y_mm, 4);
+    float cx, cy;
+    calibration_get_center(settings, &cx, &cy);
+    memcpy(reply + 2, &cx, 4);
+    memcpy(reply + 6, &cy, 4);
     uint8_t len = 10;
     for (unsigned i = 0; i < sizeof(command_table) / sizeof(command_table[0]); ++i) {
         if (!command_table[i]) continue;
@@ -114,5 +158,5 @@ bool command_start(const calibration_config_t *config)
     static TaskHandle_t task;
     if (task || !config) return false;
     settings = config;
-    return xTaskCreate(command_task, "command", 384, NULL, 2, &task) == pdPASS;
+    return xTaskCreate(command_task, "command", 1280, NULL, 2, &task) == pdPASS;
 }

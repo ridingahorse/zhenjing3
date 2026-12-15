@@ -1,9 +1,27 @@
 #include "calibration.h"
+#include "param.h"
 #include "framework.h"
 #include <math.h>
 
-#define ANGLE_MAX_RAD 0.3839724354f  /* 22° */
+#define ANGLE_MAX_DEFAULT 2200U
+#define ANGLE_MAX_RAD_DEFAULT 0.3839724354f  /* 22.00 deg */
+#define DEG_001_TO_RAD (3.14159265358979f / 18000.0f)
 #define GRID_STEP     0.01f
+
+void calibration_get_center(const calibration_config_t *config, float *cx_mm, float *cy_mm)
+{
+    if (!cx_mm || !cy_mm) return;
+    if (config && config->params) {
+        *cx_mm = config->params->center_x * 0.02f;
+        *cy_mm = config->params->center_y * 0.02f;
+    } else if (config) {
+        *cx_mm = config->center_x_mm;
+        *cy_mm = config->center_y_mm;
+    } else {
+        *cx_mm = 0.0f;
+        *cy_mm = 0.0f;
+    }
+}
 
 static float bilinear(float a, float b, float c, float d, float x, float y)
 {
@@ -41,15 +59,21 @@ bool calibration_compute(const calibration_config_t *config, const point_t *poin
 
     /* 统一换算为微米，再按靶面距离归一化。 */
     float z = point->h * 100.0f;
-    float u = (point->x * 20.0f - config->center_x_mm * 1000.0f) / z;
-    float v = (point->y * 20.0f - config->center_y_mm * 1000.0f) / z;
+    float cx, cy;
+    calibration_get_center(config, &cx, &cy);
+    float u = (point->x * 20.0f - cx * 1000.0f) / z;
+    float v = (point->y * 20.0f - cy * 1000.0f) / z;
     if (config->grid && !compensate(config->grid, &u, &v)) return false;
+
+    uint16_t theta = config->params ? config->params->theta_max : 0;
+    if (!theta) theta = ANGLE_MAX_DEFAULT;
+    float theta_max = theta == ANGLE_MAX_DEFAULT ? ANGLE_MAX_RAD_DEFAULT : theta * DEG_001_TO_RAD;
 
     float tx = atanf(u);
     float ty = atanf(v);
-    if (!(fabsf(tx) <= ANGLE_MAX_RAD && fabsf(ty) <= ANGLE_MAX_RAD)) return false;
+    if (!(fabsf(tx) <= theta_max && fabsf(ty) <= theta_max)) return false;
 
-    const float scale = 32767.0f / ANGLE_MAX_RAD;
+    const float scale = 32767.0f / theta_max;
     position->wx = 32768L + lroundf(tx * scale);
     position->wy = 32768L + lroundf(ty * scale);
     return true;
