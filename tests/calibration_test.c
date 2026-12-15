@@ -1,4 +1,5 @@
 #include "calibration.h"
+#include "param.h"
 #include "framework.h"
 #include <assert.h>
 #include <math.h>
@@ -87,6 +88,19 @@ int main(void)
     assert(calibration_compute(&cfg, &p, &out) && out.wx == word(.4));
     p.x = 40500;
     assert(!calibration_compute(&cfg, &p, &out));
+
+    static const param_table_t params = {
+        .center_x = 20000, .center_y = 20000, .t1_us = 1000,
+        .t2_100us = 500, .theta_max = 4400
+    };
+    cfg = (calibration_config_t){0, 0, NULL, &params};
+    p = (point_t){20000, 20000, 10000};
+    assert(calibration_compute(&cfg, &p, &out) && out.wx == 32768 && out.wy == 32768);
+    p = (point_t){45000, 20000, 10000}; /* u = 0.5: 26.6 deg, within 44 deg */
+    assert(calibration_compute(&cfg, &p, &out));
+    long expect = 32768 + lround(atan(0.5) * 32767 / (44 * acos(-1) / 180));
+    long diff = (long)out.wx - expect;
+    assert(diff >= -1 && diff <= 1 && out.wy == 32768);
 
     cfg = (calibration_config_t){0, 0, grid};
     grid[40][70].du = 1200;

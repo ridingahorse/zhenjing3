@@ -925,7 +925,7 @@ static uint32_t alloc_kv(fdb_kvdb_t db, kv_sec_info_t sector, size_t kv_size)
         sector_iterator(db, sector, FDB_SECTOR_STORE_USING, &arg, NULL, alloc_kv_cb, true);
     }
     if (empty_sector > 0 && empty_kv == FAILED_ADDR) {
-        if (empty_sector > FDB_GC_EMPTY_SEC_THRESHOLD || db->gc_request) {
+        if (empty_sector > FDB_GC_EMPTY_SEC_THRESHOLD || db->gc_request || SECTOR_NUM == 1) {
             sector_iterator(db, sector, FDB_SECTOR_STORE_EMPTY, &arg, NULL, alloc_kv_cb, true);
         } else {
             /* no space for new KV now will GC and retry */
@@ -1156,6 +1156,12 @@ static void gc_collect_by_free_size(fdb_kvdb_t db, size_t free_size)
     size_t empty_sec_num = 0;
     /* an empty sector address */
     uint32_t empty_sec_addr = 0;
+
+    /* single-sector DB cannot move KVs in place; caller compacts on FDB_SAVED_FULL */
+    if (SECTOR_NUM == 1) {
+        db->gc_request = false;
+        return;
+    }
 
     /* GC check the empty sector number */
     sector_iterator(db, &sector, FDB_SECTOR_STORE_EMPTY, &empty_sec_num, &empty_sec_addr, gc_check_cb, false);
@@ -1777,8 +1783,10 @@ fdb_err_t fdb_kvdb_init(fdb_kvdb_t db, const char *name, const char *path, struc
         db_oldest_addr(db) = sector_oldest_addr;
         FDB_DEBUG("The oldest addr is @0x%08" PRIX32 "\n", db_oldest_addr(db));
     }
-    /* there is at least one empty sector for GC. */
-    FDB_ASSERT((FDB_GC_EMPTY_SEC_THRESHOLD > 0 && FDB_GC_EMPTY_SEC_THRESHOLD < SECTOR_NUM))
+    /* there is at least one empty sector for GC (single-sector DB skips GC). */
+    if (SECTOR_NUM > 1) {
+        FDB_ASSERT((FDB_GC_EMPTY_SEC_THRESHOLD > 0 && FDB_GC_EMPTY_SEC_THRESHOLD < SECTOR_NUM))
+    }
 
 #ifdef FDB_KV_USING_CACHE
     for (i = 0; i < FDB_SECTOR_CACHE_TABLE_SIZE; i++) {

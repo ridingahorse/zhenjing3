@@ -1,9 +1,13 @@
 "use strict";
 const $ = id => document.getElementById(id);
-const defaults = {cx:0, cy:0, grid:false, ready:false, ids:Object.keys(commands).map(Number)};
+const defaults = {cx:0, cy:0, grid:false, ready:false, thetaMax:PARAM_DEFAULTS.thetaMax, ids:Object.keys(commands).map(Number)};
 let device = defaults, page, selected = 0, port, reader, pending, synced = false;
 let view, connecting = false;
 let gridFile=null, uploading=false, pauseGrid=false;
+let paramValues=null, writingParams=false;
+let autoStream=null, autoCamToken=0, autoRunning=false, autoStopFlag=false;
+let autoMap=null, autoResult=null, autoCurrentPx=null;
+let autoLastDetect=0, autoLastCentroid=null, autoOffscreen=null;
 let pathMode=false, run=null, vertices=[], planned=[], lastAck=0, painted=0;
 const inPath = () => page==="move" && pathMode;
 const circleMode = () => $("shape").value==="circle";
@@ -32,7 +36,7 @@ function draw() {
   canvas.height = h * dpr;
   const c = canvas.getContext("2d");
   c.scale(dpr,dpr);
-  const [x,y,z] = coords(), half = (device.grid ? .4 : Math.tan(22*Math.PI/180))*z;
+  const [x,y,z] = coords(), half = fieldLimit(device)*z;
   view = null;
   $("range").textContent = "";
   if (!(half>0) || z>6553.5 || !w || !h) return;
@@ -258,6 +262,550 @@ function requestBody(id) {
   return descriptor(id).kind==="query" ? new Uint8Array() : parseHex($("hex").value);
 }
 
+function showParamInputs(p) {
+  $("pCenterX").value = (p.centerX / 50).toFixed(2);
+  $("pCenterY").value = (p.centerY / 50).toFixed(2);
+  $("pT1").value = String(p.t1);
+  $("pT2").value = (p.t2 / 10).toFixed(1);
+  $("pTheta").value = (p.thetaMax / 100).toFixed(2);
+}
+
+function paramSummary(p) {
+  return "原始值 · 0x01 " + p.centerX + " · 0x02 " + p.centerY + " · 0x03 " + p.t1 +
+    " · 0x04 " + p.t2 + " · 0x05 " + p.thetaMax + "　｜　Cx " + (p.centerX/50).toFixed(2) +
+    " mm，Cy " + (p.centerY/50).toFixed(2) + " mm，T1 " + p.t1 + " µs，T2 " +
+    (p.t2/10).toFixed(1) + " ms，θmax " + (p.thetaMax/100).toFixed(2) + "°";
+}
+
+function applyParams(p) {
+  paramValues = p;
+  device = {...device, cx:p.centerX/50, cy:p.centerY/50, thetaMax:p.thetaMax};
+  showParamInputs(p);
+  $("paramSummary").textContent = paramSummary(p);
+  $("paramState").textContent = "参数已同步";
+  $("paramState").className = "";
+  $("paramLink").className = "";
+  $("paramLink").textContent = "已读取参数表（0x01~0x05）";
+}
+
+function resetParamsUI() {
+  paramValues = null;
+  showParamInputs(PARAM_DEFAULTS);
+  $("paramSummary").textContent = "读取后显示原始值";
+  $("paramState").textContent = "";
+  $("paramState").className = "";
+  $("paramLink").className = "";
+  $("paramLink").textContent = "连接串口后自动读取固件参数表";
+}
+
+function readParamInputs() {
+  const raw = (id, name, scale, min, max, stepText) => {
+    const v = $(id).valueAsNumber;
+    if (!Number.isFinite(v)) throw Error(name+" 请填写有效数值");
+    const n = Math.round(v * scale);
+    if (Math.abs(v * scale - n) > 1e-7) throw Error(name+" 步距应为 "+stepText);
+    if (n < min || n > max) throw Error(name+" 超出取值范围");
+    return n;
+  };
+  return {
+    centerX: raw("pCenterX", "视场中心 X", 50, 0, 65535, "0.02 mm"),
+    centerY: raw("pCenterY", "视场中心 Y", 50, 0, 65535, "0.02 mm"),
+    t1: raw("pT1", "稳定等待 T1", 1, 1, 65535, "1 µs"),
+    t2: raw("pT2", "灼烧时间 T2", 10, 0, 65535, "0.1 ms"),
+    thetaMax: raw("pTheta", "光学半角上限", 100, 1, 65535, "0.01°"),
+  };
+}
+
+function refreshParams() {
+  const supported = synced && device.ids.includes(8) && device.ids.includes(9);
+  const disabled = !supported || !port || autoRunning || uploading || !!pending || !!run || writingParams;
+  $("paramRead").disabled = disabled;
+  $("paramWrite").disabled = disabled;
+  for (const id of ["pCenterX","pCenterY","pT1","pT2","pTheta"]) $(id).disabled = disabled;
+  if (!synced) $("paramLink").textContent = "连接串口后自动读取固件参数表";
+  else if (!supported) $("paramLink").textContent = "当前固件不支持参数读写命令（0x08 / 0x09）";
+  else if (!paramValues && $("paramLink").className !== "error")
+    $("paramLink").textContent = "固件支持参数表，点击「读取参数」获取当前值";
+}
+
+async function loadParams() {
+  if (!port || !synced || !device.ids.includes(8)) return null;
+  try {
+    const body = await sendRaw(8, new Uint8Array(), 1500);
+    const p = params(body);
+    applyParams(p);
+    log("RX  0x08  参数表 · Cx "+device.cx.toFixed(2)+" mm，Cy "+device.cy.toFixed(2)+
+      " mm，T1 "+p.t1+" µs，T2 "+(p.t2/10).toFixed(1)+" ms，θmax "+(p.thetaMax/100).toFixed(2)+"°","rx");
+    refresh();
+    return p;
+  } catch (e) {
+    $("paramLink").textContent = "参数读取失败：" + e.message;
+    $("paramLink").className = "error";
+    log("参数读取失败 · " + e.message, "error");
+    refresh();
+    return null;
+  }
+}
+
+$("paramRead").onclick = () => loadParams();
+$("paramWrite").onclick = async () => {
+  if ($("paramWrite").disabled) return;
+  let values;
+  try { values = readParamInputs(); }
+  catch (e) { $("paramState").textContent = e.message; $("paramState").className = "error"; return; }
+  const changes = PARAM_KEYS.map((key, i) => ({index:i+1, key, value:values[key]}))
+    .filter(entry => !paramValues || paramValues[entry.key] !== entry.value);
+  if (!changes.length) {
+    $("paramState").textContent = "参数未变化";
+    $("paramState").className = "";
+    return;
+  }
+  writingParams = true;
+  refresh();
+  $("paramState").textContent = "正在写入 "+changes.length+" 项参数…";
+  $("paramState").className = "";
+  try {
+    for (const entry of changes) {
+      const body = await sendRaw(9, paramPayload(entry.index, entry.value), 5000);
+      if (body.length !== 1) throw Error("设置参数应答格式错误");
+      if (body[0] !== 0)
+        throw Error(({2:"载荷长度错误",6:"参数索引/数值无效或写入失败"}[body[0]]) || "设置参数失败码 "+body[0]);
+    }
+    const next = {...(paramValues || PARAM_DEFAULTS), ...values};
+    applyParams(next);
+    $("paramState").textContent = "参数已写入并生效";
+    log("参数已写入 · "+changes.map(e=>PARAM_NAMES[e.index-1]+"="+e.value).join("、"), "rx");
+  } catch (e) {
+    $("paramState").textContent = e.message;
+    $("paramState").className = "error";
+    log("参数写入失败 · " + e.message, "error");
+  } finally {
+    writingParams = false;
+    refresh();
+  }
+};
+
+function autoSetStatus(id, text, error=false) {
+  const el=$(id);
+  el.textContent=text;
+  el.className=error?"error":"";
+}
+
+function autoDetectSettings() {
+  return {threshold:+$("autoThreshold").value, channel:$("autoChannel").value};
+}
+
+async function autoRefreshCamList() {
+  if(!navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    const devices=await navigator.mediaDevices.enumerateDevices();
+    const cams=devices.filter(d=>d.kind==="videoinput");
+    const sel=$("autoCamSelect"), current=sel.value;
+    sel.replaceChildren(new Option("默认摄像头",""));
+    cams.forEach((d,i)=>sel.append(new Option(d.label||("摄像头 "+(i+1)), d.deviceId)));
+    if(current && cams.some(d=>d.deviceId===current)) sel.value=current;
+  } catch {}
+}
+
+async function autoOpenCamera() {
+  if(autoRunning) return;
+  const md=navigator.mediaDevices;
+  if(!md?.getUserMedia) {
+    autoSetStatus("autoCamState","当前环境不支持摄像头访问，请使用桌面 Chrome/Edge 打开本页面",true);
+    return;
+  }
+  const id=$("autoCamSelect").value;
+  try {
+    if(autoStream) autoStream.getTracks().forEach(t=>t.stop());
+    autoStream=null;
+    const video=$("autoVideo");
+    const constraints={audio:false, video:id?{deviceId:{exact:id},width:{ideal:1280},height:{ideal:720}}:{width:{ideal:1280},height:{ideal:720}}};
+    const stream=await md.getUserMedia(constraints);
+    autoStream=stream;
+    video.srcObject=stream;
+    await video.play();
+    if(!video.videoWidth) await new Promise(resolve=>{video.onloadedmetadata=resolve;});
+    const view=$("autoView");
+    view.width=video.videoWidth||640;
+    view.height=video.videoHeight||360;
+    $("autoCamToggle").textContent="关闭摄像头";
+    autoSetStatus("autoCamState",`摄像头已打开 · ${view.width}×${view.height}`);
+    await autoRefreshCamList();
+    const token=++autoCamToken;
+    autoPreviewLoop(token);
+  } catch(e) {
+    if(autoStream) {autoStream.getTracks().forEach(t=>t.stop()); autoStream=null;}
+    autoSetStatus("autoCamState","打开摄像头失败："+e.message,true);
+  }
+  refresh();
+}
+
+function autoCloseCamera() {
+  if(autoRunning) return;
+  autoCamToken++;
+  if(autoStream) {autoStream.getTracks().forEach(t=>t.stop()); autoStream=null;}
+  const video=$("autoVideo");
+  video.srcObject=null;
+  $("autoCamToggle").textContent="打开摄像头";
+  autoSetStatus("autoCamState","摄像头未打开");
+  const view=$("autoView"), ctx=view.getContext("2d");
+  ctx.fillStyle="#0c1a22";
+  ctx.fillRect(0,0,view.width,view.height);
+  autoLastCentroid=null;
+  autoMap=null;
+  $("autoDetectInfo").textContent="未检测";
+  autoSetStatus("autoMapState","开始自动校正时自动探测并建立映射");
+  refresh();
+}
+
+function autoDrawOverlay(ctx, canvas) {
+  const now=performance.now();
+  if(now-autoLastDetect>150) {
+    autoLastDetect=now;
+    try {
+      const img=ctx.getImageData(0,0,canvas.width,canvas.height);
+      autoLastCentroid=AutoCal.centroid(img,autoDetectSettings());
+    } catch { autoLastCentroid=null; }
+    const info=$("autoDetectInfo");
+    if(!autoLastCentroid) info.textContent="未检测到光斑（可调低阈值或切换通道）";
+    else {
+      let text=`质心 (${autoLastCentroid.x.toFixed(1)}, ${autoLastCentroid.y.toFixed(1)}) px · 像素 ${autoLastCentroid.count} · 峰值 ${autoLastCentroid.peak}`;
+      if(autoMap) {
+        try {
+          const w=AutoCal.applyH(autoMap.H,autoLastCentroid.x,autoLastCentroid.y);
+          text+=` · 坐标 (${w.x.toFixed(2)}, ${w.y.toFixed(2)}) mm`;
+        } catch {}
+      }
+      info.textContent=text;
+    }
+  }
+  if(autoLastCentroid) {
+    ctx.strokeStyle="#4de0c5"; ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.moveTo(autoLastCentroid.x-12,autoLastCentroid.y); ctx.lineTo(autoLastCentroid.x+12,autoLastCentroid.y);
+    ctx.moveTo(autoLastCentroid.x,autoLastCentroid.y-12); ctx.lineTo(autoLastCentroid.x,autoLastCentroid.y+12);
+    ctx.stroke();
+  }
+  if(autoCurrentPx) {
+    ctx.strokeStyle="#e08a1d"; ctx.lineWidth=2;
+    ctx.beginPath();
+    ctx.arc(autoCurrentPx.x,autoCurrentPx.y,9,0,Math.PI*2);
+    ctx.stroke();
+  }
+}
+
+function autoPreviewLoop(token) {
+  if(!autoStream || token!==autoCamToken) return;
+  const video=$("autoVideo"), view=$("autoView");
+  if(video.readyState>=2 && video.videoWidth) {
+    if(view.width!==video.videoWidth || view.height!==video.videoHeight) {
+      view.width=video.videoWidth; view.height=video.videoHeight;
+    }
+    const ctx=view.getContext("2d");
+    ctx.drawImage(video,0,0,view.width,view.height);
+    autoDrawOverlay(ctx,view);
+  }
+  requestAnimationFrame(()=>autoPreviewLoop(token));
+}
+
+async function autoBuildProbeMap(probe, z, settle) {
+  if(!(probe>0)) throw Error("探测移动距离必须大于零");
+  if(probe/z > 0.4) throw Error("探测移动距离超出校正表范围（应 ≤ 0.4 × Z）");
+  const cx=device.cx, cy=device.cy;
+  const moves=[
+    {dx:0, dy:0, label:"中心"},
+    {dx:-probe, dy:probe, label:"左上"},
+    {dx:probe, dy:probe, label:"右上"},
+    {dx:probe, dy:-probe, label:"右下"},
+    {dx:-probe, dy:-probe, label:"左下"},
+  ];
+  const pairs=[];
+  let centerPx=null;
+  for(const m of moves) {
+    if(autoStopFlag) throw Error("已停止");
+    const tx=AutoCal.quantize(cx+m.dx), ty=AutoCal.quantize(cy+m.dy);
+    autoSetStatus("autoStatus",`自动映射探测：${m.label} (${tx.toFixed(1)}, ${ty.toFixed(1)}) mm`);
+    await autoMovePoint(tx,ty,z);
+    await new Promise(resolve=>setTimeout(resolve,settle));
+    if(autoStopFlag) throw Error("已停止");
+    let px;
+    try { px=await autoCaptureStable(); }
+    catch(e) {
+      throw Error(`自动映射探测点「${m.label}」失败：${e.message}。请确保激光光斑在画面内，或减小探测移动距离`);
+    }
+    if(!centerPx) centerPx=px;
+    pairs.push({px:px.x, py:px.y, x:tx, y:ty});
+  }
+  let mapping;
+  try { mapping=AutoCal.fitCalibration(pairs); }
+  catch(e) {
+    throw Error("自动映射失败：探测点光斑没有随移动变化或位置异常，请检查阈值/通道是否对准真实激光光斑");
+  }
+  return {mapping, centerPx};
+}
+
+$("autoCamToggle").onclick=()=>autoStream?autoCloseCamera():autoOpenCamera();
+$("autoCamSelect").onchange=()=>{ if(autoStream && !autoRunning) autoOpenCamera(); };
+$("autoThreshold").oninput=()=>{
+  $("autoThresholdLabel").textContent=$("autoThreshold").value;
+  autoLastDetect=0;
+};
+$("autoChannel").onchange=()=>{ autoLastDetect=0; };
+
+function autoNextFrame() {
+  return new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+}
+
+function autoWaitVideoFrames(count=2) {
+  const video=$("autoVideo");
+  if(video.requestVideoFrameCallback) {
+    return new Promise(resolve=>{
+      let n=0;
+      const cb=()=>{ if(++n>=count) resolve(); else video.requestVideoFrameCallback(cb); };
+      video.requestVideoFrameCallback(cb);
+    });
+  }
+  return autoNextFrame();
+}
+
+async function autoCaptureCentroid() {
+  if(document.hidden) throw Error("页面不可见，无法抓取摄像头画面");
+  const video=$("autoVideo");
+  if(!autoStream || video.readyState<2) throw Error("摄像头未就绪");
+  await autoWaitVideoFrames(2);
+  if(!autoOffscreen) autoOffscreen=document.createElement("canvas");
+  const w=video.videoWidth, h=video.videoHeight;
+  if(autoOffscreen.width!==w || autoOffscreen.height!==h) { autoOffscreen.width=w; autoOffscreen.height=h; }
+  const ctx=autoOffscreen.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(video,0,0,w,h);
+  const img=ctx.getImageData(0,0,w,h);
+  const c=AutoCal.centroid(img,autoDetectSettings());
+  if(!c) throw Error("未检测到激光光斑，请确认激光已打开并调整阈值/通道");
+  return c;
+}
+
+async function autoCaptureStable(minMs=150, maxMs=2000) {
+  const start=performance.now();
+  let prev=await autoCaptureCentroid(), stableSince=0;
+  for(;;) {
+    await new Promise(resolve=>setTimeout(resolve,50));
+    const cur=await autoCaptureCentroid();
+    if(Math.hypot(cur.x-prev.x,cur.y-prev.y)<=0.75) {
+      if(!stableSince) stableSince=performance.now();
+      if(performance.now()-start>=minMs && performance.now()-stableSince>=80) return cur;
+    } else {
+      prev=cur;
+      stableSince=0;
+    }
+    if(performance.now()-start>=maxMs) return cur;
+  }
+}
+
+async function autoMovePoint(x,y,z) {
+  const id=pointId();
+  const body=pointPayload(id,[x,y,z],device);
+  const reply=await sendRaw(id,body,3000,true);
+  if(reply.length) throw Error("点命令返回错误码 "+reply[0]);
+}
+
+async function autoUploadTable(table, onProgress) {
+  let index, result;
+  do {
+    if(autoStopFlag) throw Error("已停止");
+    const body=Grid.packet(table,index);
+    const reply=await sendRaw(16,body,15000,true);
+    result=Grid.ack(reply,body);
+    if(onProgress) onProgress(result);
+    index=result.next;
+  } while(index<Grid.count);
+  device={...device, grid:true};
+}
+
+function refreshAuto() {
+  const busy=autoRunning || uploading || !!pending || !!run || writingParams;
+  for(const id of ["autoCamToggle","autoCamSelect","autoThreshold","autoChannel",
+    "autoProbe",
+    "autoN","autoCenterX","autoCenterY","autoStepX","autoStepY","autoZ","autoSettle","autoTol","autoMaxIter","autoZeroGrid"])
+    $(id).disabled=autoRunning || (id==="autoZeroGrid" && !synced);
+  const canStart=!!port && synced && device.ready && !!autoStream && !busy &&
+    device.ids.some(x=>x===240||x===241);
+  $("autoStart").disabled=!canStart;
+  $("autoStop").disabled=!autoRunning;
+  $("autoDownloadCsv").disabled=!autoResult || busy;
+  $("autoDownloadBin").disabled=!autoResult || busy;
+  $("autoUpload").disabled=!autoResult || !port || !synced || !device.ids.includes(16) || busy;
+}
+
+function autoDownloadBytes(name, bytes, type) {
+  const url=URL.createObjectURL(new Blob([bytes],{type}));
+  const a=document.createElement("a");
+  a.href=url; a.download=name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+$("autoStart").onclick=async()=>{
+  if(autoRunning) return;
+  autoRunning=true;
+  autoStopFlag=false;
+  autoCurrentPx=null;
+  autoSetStatus("autoStatus","准备开始自动校正…");
+  refresh();
+  try {
+    if(!port || !synced) throw Error("请先连接串口并同步设备");
+    if(!device.ready) throw Error("XY2 输出未就绪");
+    if(!autoStream) throw Error("请先打开摄像头");
+    const id=pointId();
+    if(id!==241 && id!==240) throw Error("固件不支持点命令");
+    const N=$("autoN").valueAsNumber;
+    if(!Number.isInteger(N) || N<3 || N>15) throw Error("网格点数应为 3 至 15 的整数");
+    const centerX=$("autoCenterX").valueAsNumber, centerY=$("autoCenterY").valueAsNumber;
+    const stepX=$("autoStepX").valueAsNumber, stepY=$("autoStepY").valueAsNumber;
+    const z=$("autoZ").valueAsNumber, settle=$("autoSettle").valueAsNumber;
+    const tol=$("autoTol").valueAsNumber, maxIter=$("autoMaxIter").valueAsNumber;
+    if(![centerX,centerY,stepX,stepY,z,settle,tol,maxIter].every(Number.isFinite))
+      throw Error("请填写完整的采样设置");
+    if(!(stepX>0) || !(stepY>0)) throw Error("采样间距必须大于零");
+    if(!(z>0)) throw Error("Z 必须大于零");
+    if(!(settle>=0)) throw Error("稳定等待不能为负");
+    if(!(tol>0)) throw Error("收敛容差必须大于零");
+    if(!Number.isInteger(maxIter) || maxIter<1 || maxIter>20) throw Error("最大迭代应为 1 至 20 的整数");
+
+    if($("autoZeroGrid").checked) {
+      if(!device.ids.includes(16)) throw Error("固件不支持 0x10，无法上传全零校正表；请取消勾选或更新固件");
+      autoSetStatus("autoStatus","正在上传全零校正表…");
+      $("autoProgress").max=Grid.count;
+      $("autoProgress").value=0;
+      const zero=Grid.parse(new Uint8Array(Grid.count*4));
+      await autoUploadTable(zero,r=>{$("autoProgress").value=r.next;});
+    }
+
+    const probe=$("autoProbe").valueAsNumber;
+    if(!Number.isFinite(probe)) throw Error("请填写有效的探测移动距离");
+    autoSetStatus("autoStatus","正在自动探测光斑位置并建立映射…");
+    autoMap=null;
+    const detected=await autoBuildProbeMap(probe,z,settle);
+    autoMap=detected.mapping;
+    const p0=detected.centerPx;
+    autoSetStatus("autoMapState",`自动映射已建立 · 探测距离 ${probe} mm · 拟合残差 ${autoMap.maxError.toFixed(3)} mm`);
+
+    const samples=Array.from({length:N},()=>Array(N).fill(null));
+    let done=0, maxErr=0, maxIterUsed=0;
+    const total=N*N;
+    $("autoProgress").max=total;
+    $("autoProgress").value=0;
+    for(let r=0;r<N;++r) {
+      for(let c=0;c<N;++c) {
+        if(autoStopFlag) throw Error("已停止");
+        const targetX=AutoCal.quantize(centerX+(c-(N-1)/2)*stepX);
+        const targetY=AutoCal.quantize(centerY+(r-(N-1)/2)*stepY);
+        const u=(targetX-device.cx)/z, v=(targetY-device.cy)/z;
+        if(Math.abs(u)>0.4 || Math.abs(v)>0.4)
+          throw Error(`节点 (${r+1},${c+1}) 超出校正表范围（|u|,|v| ≤ 0.4）`);
+        autoSetStatus("autoStatus",`采样 ${done+1}/${total} · 节点 (${r+1},${c+1}) · 目标 (${targetX.toFixed(2)}, ${targetY.toFixed(2)}) mm`);
+        let cmdX=targetX, cmdY=targetY, converged=false, lastActual=null, lastErr=null, iter=0;
+        for(iter=1;iter<=maxIter;++iter) {
+          if(autoStopFlag) throw Error("已停止");
+          await autoMovePoint(cmdX,cmdY,z);
+          await new Promise(resolve=>setTimeout(resolve,settle));
+          if(autoStopFlag) throw Error("已停止");
+          let ctr=await autoCaptureStable();
+          if(iter===1 && Math.hypot(ctr.x-p0.x,ctr.y-p0.y)<=1.5) {
+            const expectedPx=AutoCal.applyH(autoMap.inv,targetX,targetY);
+            if(Math.hypot(expectedPx.x-p0.x,expectedPx.y-p0.y)>5) {
+              let moved=false;
+              for(let retry=0;retry<2 && !moved;++retry) {
+                await new Promise(resolve=>setTimeout(resolve,250));
+                ctr=await autoCaptureStable();
+                if(Math.hypot(ctr.x-p0.x,ctr.y-p0.y)>1.5) moved=true;
+              }
+              if(!moved)
+                throw Error("点位下发后光斑位置没有变化（仍与起始光斑重合），请检查阈值/通道是否对准真实激光光斑，并确认振镜已上电、点命令生效");
+            }
+          }
+          autoCurrentPx=ctr;
+          const world=AutoCal.applyH(autoMap.H,ctr.x,ctr.y);
+          const ex=world.x-targetX, ey=world.y-targetY;
+          lastActual=world;
+          lastErr={x:ex,y:ey};
+          if(Math.hypot(ex,ey)<=tol) {converged=true;break;}
+          const nx=AutoCal.quantize(cmdX-ex), ny=AutoCal.quantize(cmdY-ey);
+          if(Math.abs(nx-targetX)>100 || Math.abs(ny-targetY)>100)
+            throw Error(`节点 (${r+1},${c+1}) 修正量异常：实测 (${world.x.toFixed(2)}, ${world.y.toFixed(2)}) mm，目标 (${targetX.toFixed(2)}, ${targetY.toFixed(2)}) mm`);
+          cmdX=nx; cmdY=ny;
+        }
+        if(!converged)
+          throw Error(`节点 (${r+1},${c+1}) 未收敛，残差 (${lastErr.x.toFixed(3)}, ${lastErr.y.toFixed(3)}) mm`);
+        const du=(targetX-cmdX)/z*1e6, dv=(targetY-cmdY)/z*1e6;
+        if(Math.abs(Math.round(du))>32767 || Math.abs(Math.round(dv))>32767)
+          throw Error(`节点 (${r+1},${c+1}) 补偿量超出 int16 范围`);
+        const err=Math.hypot(lastErr.x,lastErr.y);
+        if(err>maxErr) maxErr=err;
+        if(iter>maxIterUsed) maxIterUsed=iter;
+        samples[r][c]={
+          targetX, targetY, cmdX, cmdY,
+          actualX:lastActual.x, actualY:lastActual.y,
+          errX:lastErr.x, errY:lastErr.y,
+          deltaU:Math.round(du), deltaV:Math.round(dv), iterations:iter,
+        };
+        done++;
+        $("autoProgress").value=done;
+        $("autoResultText").textContent=`采样 ${done}/${total} · 当前最大残差 ${maxErr.toFixed(3)} mm`;
+      }
+    }
+    const built=AutoCal.buildTable({samples,count:N,deviceCx:device.cx,deviceCy:device.cy,z});
+    const table=Grid.parse(built.bytes);
+    autoResult={table,samples,count:N,maxErr,maxIterUsed,bounds:built.bounds,maxAbs:built.maxAbs};
+    $("autoResultText").textContent=`完成 ${total} 点 · 最大残差 ${maxErr.toFixed(3)} mm · 最多迭代 ${maxIterUsed} 次 · 最大补偿 ${built.maxAbs} × 10⁻⁶ · 未测区域填 0`;
+    autoSetStatus("autoStatus","自动校正完成，可下载或上传校正表");
+    log(`自动校正完成 · ${N}×${N} 点 · 最大残差 ${maxErr.toFixed(3)} mm`,"rx");
+  } catch(e) {
+    if(autoStopFlag) autoSetStatus("autoStatus","已停止自动校正");
+    else autoSetStatus("autoStatus",e.message,true);
+    log((autoStopFlag?"自动校正已停止":"自动校正失败")+" · "+e.message,"error");
+  } finally {
+    autoRunning=false;
+    autoCurrentPx=null;
+    refresh();
+  }
+};
+
+$("autoStop").onclick=()=>{
+  if(!autoRunning) return;
+  autoStopFlag=true;
+  autoSetStatus("autoStatus","正在停止…");
+};
+
+$("autoDownloadCsv").onclick=()=>{
+  if(!autoResult) return;
+  autoDownloadBytes("autocal-81x81.csv",AutoCal.tableToCsv(autoResult.table.bytes),"text/csv");
+};
+$("autoDownloadBin").onclick=()=>{
+  if(!autoResult) return;
+  autoDownloadBytes("autocal-81x81.bin",autoResult.table.bytes,"application/octet-stream");
+};
+$("autoUpload").onclick=async()=>{
+  if(!autoResult || autoRunning) return;
+  autoRunning=true;
+  autoStopFlag=false;
+  autoSetStatus("autoStatus","正在上传自动校正表…");
+  $("autoProgress").max=Grid.count;
+  $("autoProgress").value=0;
+  refresh();
+  try {
+    await autoUploadTable(autoResult.table,r=>{$("autoProgress").value=r.next;});
+    autoSetStatus("autoStatus","校正表已上传并生效");
+    log("自动校正表已上传 · 最大补偿 "+autoResult.maxAbs+" × 10⁻⁶","rx");
+  } catch(e) {
+    if(autoStopFlag) autoSetStatus("autoStatus","已停止上传");
+    else autoSetStatus("autoStatus","上传失败："+e.message,true);
+    log("自动校正表上传失败 · "+e.message,"error");
+  } finally {
+    autoRunning=false;
+    refresh();
+    if(port && synced) send(1);
+  }
+};
+
 function gridProgress(next,saved) {
   $("gridProgress").value=next;
   $("gridSaved").value=saved;
@@ -269,10 +817,10 @@ function refreshGrid() {
   const supported=synced && device.ids.includes(16);
   $("gridLink").textContent=!synced?"连接串口后自动检查固件支持。":
     supported?"已支持 0x10 · 每帧最多 13 个节点":"当前固件不支持校正表更新";
-  $("gridSend").disabled=!gridFile || !supported || !port || !!pending || !!run || uploading;
+  $("gridSend").disabled=!gridFile || !supported || !port || !!pending || !!run || uploading || autoRunning;
   $("gridPause").disabled=!uploading || pauseGrid;
-  $("gridFile").disabled=uploading;
-  for(const btn of $("nav").children) btn.disabled=uploading;
+  $("gridFile").disabled=uploading || autoRunning;
+  for(const btn of $("nav").children) btn.disabled=uploading || autoRunning;
 }
 
 $("gridTemplate").onclick=()=>{
@@ -365,18 +913,20 @@ $("gridSend").onclick=async()=>{
 
 function refresh() {
   refreshGrid();
+  refreshParams();
+  refreshAuto();
   const id=current(), point=isPoint(id), cmd=descriptor(id);
   $("status").textContent = uploading ? "校正表更新中" : run ? "轨迹下发中" : pending ? "等待 "+code(pending.id)+" 应答" : port ? "串口已连接" : "离线预览";
   $("status").className=port?"on":"";
   $("link").textContent=port?"已连接 · USB 串口":"未连接设备";
   $("connect").textContent=port?"断开连接":"连接串口";
-  $("connect").disabled=connecting;
+  $("connect").disabled=connecting || autoRunning;
   $("crc").disabled=!!port || connecting;
   $("notice").textContent = "场中心 ("+device.cx.toFixed(2)+", "+device.cy.toFixed(2)+") mm  ·  "+
     (device.grid?"已配置校正表":"理想 TAN 映射")+"  ·  "+
     (!synced?(device===defaults?"设备状态未同步，当前显示默认参数":"旧版固件，仅支持非负坐标，场中心与输出状态未知"):device.ready?"XY2 正在输出，无到位反馈":"XY2 输出未就绪，可试算或重新同步");
   $("source").textContent = synced?"来自设备命令表":device===defaults?"本地命令定义":"旧版固件兼容列表";
-  $("sync").disabled=uploading || !port || !!pending || !!run;
+  $("sync").disabled=uploading || autoRunning || !port || !!pending || !!run;
   $("list").replaceChildren();
   for(const key of device.ids) {
     const btn=document.createElement("button");
@@ -404,7 +954,7 @@ function refresh() {
   $("center").hidden=!point;
   $("mode").textContent=code(id);
   $("send").textContent=id===2?"仅试算位置字（不移动）":point?"发送目标点":"发送命令";
-  $("send").disabled=uploading || id===16 || !port || !!pending || device===defaults || !device.ids.includes(id) ||
+  $("send").disabled=uploading || autoRunning || id===16 || !port || !!pending || device===defaults || !device.ids.includes(id) ||
     (synced && !device.ready && (id===240 || id===241));
   try {
     $("preview").textContent="TX  "+hex(pack(id,requestBody(id),$("crc").checked));
@@ -448,6 +998,17 @@ function feedback(id,body,request) {
     if(hex(body)!==hex(request)) throw Error("回显内容不一致");
     return "回显一致 · "+body.length+" 字节";
   }
+  if(id===8) {
+    const p=params(body);
+    applyParams(p);
+    return "参数 Cx="+(p.centerX/50).toFixed(2)+" mm，Cy="+(p.centerY/50).toFixed(2)+
+      " mm，T1="+p.t1+" µs，T2="+(p.t2/10).toFixed(1)+" ms，θmax="+(p.thetaMax/100).toFixed(2)+"°";
+  }
+  if(id===9) {
+    if(body.length!==1) throw Error("设置参数应答格式错误");
+    if(body[0]===0) return "参数已写入并生效";
+    throw Error(({2:"载荷长度错误",6:"参数索引/数值无效或写入失败"}[body[0]]) || "设备错误 "+hex(body));
+  }
   if(body.length===1 && (id===1 || isPoint(id))) {
     if(id===1 && body[0]===1) {
       device={...defaults,ids:[0,240]};
@@ -459,9 +1020,13 @@ function feedback(id,body,request) {
     throw Error(({1:"未注册命令",2:"载荷长度错误",3:"缓冲区已满",4:"靶距无效、表外或角度超限",5:"XY2 输出未就绪"})[body[0]] || "设备错误 "+hex(body));
   }
   if(id===1) {
-    device=info(body);
+    const thetaMax=paramValues ? paramValues.thetaMax : PARAM_DEFAULTS.thetaMax;
+    device={...info(body), thetaMax};
     synced=true;
     if(!device.ids.includes(selected)) selected=device.ids[0];
+    if(device.ids.includes(8)) setTimeout(()=>{
+      if(port && synced && !pending && !uploading && !run) loadParams();
+    },0);
     return "已同步 "+device.ids.length+" 条命令 · "+device.ids.map(code).join(" ");
   }
   if(id===2) {
@@ -482,6 +1047,10 @@ function receive({id,body,raw}) {
   const req=pending;
   clearTimeout(req.timer);
   pending=null;
+  if(req.rawReply) {
+    req.ack.resolve(body);
+    return;
+  }
   if(req.grid) {
     req.ack.resolve(body);
     return;
@@ -504,7 +1073,40 @@ function receive({id,body,raw}) {
   refresh();
 }
 
+async function sendRaw(id, body, timeout=1500, quiet=false) {
+  if(!port || pending) throw Error("串口未连接或正在等待应答");
+  if(uploading || run) throw Error("当前正在下发或更新，请稍后重试");
+  const active=port, raw=pack(id,body,$("crc").checked);
+  let writer;
+  try {
+    writer=active.writable.getWriter();
+    const timer=setTimeout(()=>{
+      log(code(id)+" 应答超时，已断开以避免迟到应答错配，请检查 CRC 和固件","error");
+      disconnect();
+    },timeout);
+    pending={id,body,timer,rawReply:true};
+    const ack=new Promise((resolve,reject)=>{pending.ack={resolve,reject};});
+    ack.catch(()=>{});
+    if(!quiet) {
+      log("TX  "+code(id)+"  "+hex(raw),"tx");
+      refresh();
+    }
+    await writer.write(raw);
+    return await ack;
+  } catch(e) {
+    if(port===active && pending) {
+      log(e.message,"error");
+      disconnect();
+    }
+    throw e;
+  } finally { writer?.releaseLock(); }
+}
+
 async function send(id,xyz,gridBody) {
+  if(autoRunning) {
+    if(xyz || gridBody) throw Error("自动校正进行中，请先停止");
+    return;
+  }
   if(!port || pending || (run && !xyz) || (uploading && !gridBody)) {
     if(xyz || gridBody) throw Error("串口未连接或正在等待应答");
     return;
@@ -546,6 +1148,7 @@ async function disconnect() {
   pending=null;
   run?.stop("串口断开，已停止",true);
   device=defaults; synced=false; selected=0;
+  resetParamsUI();
   refresh();
   try { await stream?.cancel(); } catch {}
   try { await active.close(); } catch(e) { log(e.message,"error"); }

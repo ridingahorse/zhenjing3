@@ -26,6 +26,7 @@
 #include "encoder.h"
 #include "calibration.h"
 #include "calibration_table/calibration_table.h"
+#include "param.h"
 #include "parser.h"
 #include "command.h"
 /* USER CODE END Includes */
@@ -100,6 +101,8 @@ int main(void)
   /* Initialize all configured peripherals */
   /* USER CODE BEGIN 2 */
   __HAL_RCC_CCMDATARAMEN_CLK_ENABLE();
+  param_init();
+  calibration.params = param_table();
   calibration_table_init(&calibration);
   if (!message_init() ||
       uart->init(0, 115200) != UART_OK ||
