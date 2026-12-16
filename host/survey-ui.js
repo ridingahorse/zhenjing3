@@ -10,7 +10,7 @@
   }
   $("samplesCsv").onclick=()=>download("samples-1000mm.csv",Survey.template());
   $("checkCsv").onclick=()=>download("check.csv",Survey.checkHeader+"\r\n1,,,,");
-  $("saveBin").onclick=()=>download("calibration-"+fitted.id.toString(16)+".bin",fitted.bytes,"application/octet-stream");
+  $("saveBin").onclick=()=>download("angle-urad-"+fitted.id.toString(16)+".bin",fitted.bytes,"application/octet-stream");
   $("saveFit").onclick=()=>download("fit.json",JSON.stringify(fitted.report,null,2),"application/json");
   $("saveCheck").onclick=()=>download("residuals.csv",checked.csv);
   $("useFit").onclick=()=>{
@@ -42,14 +42,14 @@
       const {bytes,report}=Survey.generate(csv);
       fitted={...Grid.parse(bytes),report};
       report.crc32=fitted.id.toString(16).padStart(8,"0");
-      const {residualMm,maxBackMm,peakMm}=report;
+      const {residualMm,maxBackMm,peakUrad}=report;
       state.textContent="49 点拟合 · 6,561 个节点通过回代校验";
       if(residualMm.max>0.1) {
         state.className="packet error";
         state.textContent+="。拟合残差偏大，请检查靶面、点号和测量条件。";
       }
       metrics("fitMetrics",[["拟合残差 RMS",mm(residualMm.rms)],["最大拟合残差",mm(residualMm.max)],
-        ["最大回代偏差",mm(maxBackMm)],["峰值补偿",mm(peakMm)],["CRC32",report.crc32.toUpperCase()]]);
+        ["最大回代偏差",mm(maxBackMm)],["峰值补偿",peakUrad.toFixed(2)+" µrad"],["CRC32",report.crc32.toUpperCase()]]);
       $("fitResults").hidden=false;
     });
   };

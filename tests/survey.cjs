@@ -19,8 +19,8 @@ assert(report.residualMm.max<1e-9 && report.maxBackMm<=0.001);
 for(let i=0;i<6561;i++) {
   const x=(i%81-40)*10,y=(Math.floor(i/81)-40)*10;
   const cy=y/0.999,cx=(x-0.5*(cy/1000)**2)/1.002;
-  assert(Math.abs((x-cx)*1000-v.getInt16(i*4,true))<=0.500001);
-  assert(Math.abs((y-cy)*1000-v.getInt16(i*4+2,true))<=0.500001);
+  assert(Math.abs((Math.atan2(cx,1000)-Math.atan2(x,1000))*1e6-v.getInt16(i*4,true))<=0.500001);
+  assert(Math.abs((Math.atan2(cy,1000)-Math.atan2(y,1000))*1e6-v.getInt16(i*4+2,true))<=0.500001);
 }
 assert.throws(()=>Survey.generate(Survey.template()),/空白/);
 assert.throws(()=>Survey.generate(samples.slice(0,-1).join("\n")),/49/);

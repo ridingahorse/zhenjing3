@@ -5,7 +5,7 @@ const Survey=(()=>{
   const axis=[-400,-300,-150,0,150,300,400];
   const header="id,cmd_x,cmd_y,measured_x,measured_y";
   const checkHeader="id,target_x,target_y,measured_x,measured_y";
-  const zRef=1000, lsb=0.001, limit=Math.tan(22*Math.PI/180);
+  const zRef=1000, angleLsbRad=1e-6, limit=Math.tan(22*Math.PI/180);
   function template() {
     const rows=[header];
     for(const y of axis) for(const x of axis) rows.push([rows.length,x,y,"",""].join(","));
@@ -86,22 +86,25 @@ const Survey=(()=>{
         x=nx;y=ny;
         if(step<1e-10) { converged=true; break; }
       }
-      const du=Math.round((u-x)*zRef/lsb),dv=Math.round((v-y)*zRef/lsb);
+      // Inverse command angle minus ideal angle, in signed microradians.
+      const dx=Math.round((Math.atan(x)-Math.atan(u))/angleLsbRad);
+      const dy=Math.round((Math.atan(y)-Math.atan(v))/angleLsbRad);
       const label="节点 "+i+" · ";
-      if(!converged || ![du,dv].every(Number.isFinite)) throw Error(label+"反演不收敛");
-      if([du,dv].some(n=>n< -32768 || n>32767)) throw Error(label+"补偿超出 int16");
-      x=u-du*lsb/zRef; y=v-dv*lsb/zRef;
+      if(!converged || ![dx,dy].every(Number.isFinite)) throw Error(label+"反演不收敛");
+      if([dx,dy].some(n=>n< -32768 || n>32767)) throw Error(label+"补偿超出 int16");
+      x=Math.tan(Math.atan(u)+dx*angleLsbRad);
+      y=Math.tan(Math.atan(v)+dy*angleLsbRad);
       if(Math.max(Math.abs(x),Math.abs(y))>limit) throw Error(label+"补偿后超过 22° 驱动范围");
       const row=basis(x,y);
       const back=zRef*Math.hypot(x+dot(a,row)-u,y+dot(b,row)-v);
-      if(!(back<=lsb)) throw Error(label+"量化后回代偏差超过 0.001 mm");
+      if(!(back<=0.001)) throw Error(label+"量化后回代偏差超过 0.001 mm");
       maxBack=Math.max(maxBack,back);
-      peak=Math.max(peak,Math.hypot(du,dv)*lsb);
-      data.setInt16(i*4,du,true);
-      data.setInt16(i*4+2,dv,true);
+      peak=Math.max(peak,Math.hypot(dx,dy));
+      data.setInt16(i*4,dx,true);
+      data.setInt16(i*4+2,dy,true);
     }
-    return {bytes,report:{zRef,lsb,samples,columns:header,basis:["1","u","v","u²","v²","uv"],
-      a,b,residualMm:residual,maxBackMm:maxBack,peakMm:peak}};
+    return {bytes,report:{zRef,angleLsbRad,samples,columns:header,basis:["1","u","v","u²","v²","uv"],
+      a,b,residualMm:residual,maxBackMm:maxBack,peakUrad:peak}};
   }
   function inspect(csv) {
     const rows=parse(csv,checkHeader);

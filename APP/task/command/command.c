@@ -60,7 +60,8 @@ static uint8_t device_info_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply
         return 1;
     }
     reply[0] = 1;
-    reply[1] = (settings->grid ? 1U : 0U) | (app_dma_running() ? 2U : 0U);
+    /* bit2 表示 0x10 接收以 µrad 为单位的角度表。 */
+    reply[1] = 4U | (settings->grid ? 1U : 0U) | (app_dma_running() ? 2U : 0U);
     memcpy(reply + 2, &settings->params->center_x_mm, 4);
     memcpy(reply + 6, &settings->params->center_y_mm, 4);
     uint8_t len = 10;

@@ -52,7 +52,7 @@ static bool boot(void)
     config.params = g_pram;
     return calibration_table_init(&config) && mounted;
 }
-static calibration_delta_t table[CAL_POINTS];
+static calibration_angle_t table[CAL_POINTS];
 static uint32_t id;
 static calibration_progress_t p;
 static void send_to(unsigned limit)
@@ -64,6 +64,29 @@ static void send_to(unsigned limit)
     }
 }
 
+/* A complete old grid and a valid checkpoint must both be ignored. */
+static void check_coordinate_grid_ignored(void)
+{
+    table[0] = (calibration_angle_t){123, -456};
+    id = fdb_calc_crc32(0, table, sizeof(table));
+    uint32_t header[] = {1, id, CAL_POINTS, id};
+    for (unsigned start = 0; start < CAL_POINTS; start += CAL_BLOCK) {
+        char key[10];
+        snprintf(key, sizeof(key), "cal1.B.%02u", start / CAL_BLOCK);
+        unsigned n = CAL_POINTS - start;
+        if (n > CAL_BLOCK) n = CAL_BLOCK;
+        assert(pram_store_write(key, &table[start], n * sizeof(table[0])));
+    }
+    assert(pram_store_write("cal1.B", header, sizeof(header)));
+    assert(boot() && !config.grid);
+    header[2] = CAL_BLOCK;
+    header[3] = fdb_calc_crc32(0, table, CAL_BLOCK * sizeof(table[0]));
+    assert(pram_store_write("cal1.B", header, sizeof(header)));
+    assert(boot() && !config.grid);
+    assert(calibration_table_begin(id, &p) == CAL_OK && !p.next && !p.saved);
+    puts("PASS old coordinate table and checkpoint ignored");
+}
+
 static void check_interrupted_checkpoint(void)
 {
     /* Interrupt both the data block and the change of the progress key. */
@@ -71,7 +94,7 @@ static void check_interrupted_checkpoint(void)
     memcpy(snapshot, flash, sizeof(flash));
     for (volatile unsigned i=0; i<sizeof(cuts)/sizeof(cuts[0]); ++i) {
         memcpy(flash, snapshot, sizeof(flash));
-        assert(boot() && config.grid[0][0].du == 1);
+        assert(boot() && config.grid[0][0].dtheta_x == 1);
         assert(calibration_table_begin(id,&p) == CAL_OK && p.next == CAL_BLOCK);
         if (!setjmp(reset)) {
             cut = cuts[i];
@@ -79,7 +102,7 @@ static void check_interrupted_checkpoint(void)
             assert(0);
         }
         cut = -1;
-        assert(boot() && config.grid[0][0].du == 1);
+        assert(boot() && config.grid[0][0].dtheta_x == 1);
         assert(calibration_table_begin(id,&p) == CAL_OK);
         /* The final status byte can commit the new record before the old is deleted. */
         assert(p.next == CAL_BLOCK || (cuts[i] == 908 && p.next == 2 * CAL_BLOCK));
@@ -149,11 +172,11 @@ static uint8_t write_pair(uint16_t id, float value)
 
 static void check_ids(void)
 {
-    uint8_t cmd[64]={2,2,4,3,1,0}, reply[64];
+    uint8_t cmd[64]={2,2,5,3,1,0}, reply[64];
     uint32_t crc=fdb_calc_crc32(0,cmd,6);
     memcpy(cmd+6,&crc,4);
     assert(pram_read_ids_cmd(10,cmd,reply,18)==18 && reply[1]==1);
-    assert(reply[2]==4 && reply[3]==3 && !memcmp(reply+4,&g_pram->delta_lsb_mm,4));
+    assert(reply[2]==5 && reply[3]==3 && !memcmp(reply+4,&g_pram->angle_lsb_rad,4));
     assert(reply[8]==1 && !memcmp(reply+10,&g_pram->center_x_mm,4));
     assert(pram_read_ids_cmd(10,cmd,reply,17)==1 && reply[0]==2);
     cmd[6]^=1;
@@ -163,7 +186,7 @@ static void check_ids(void)
     assert(pram_write_ids_cmd(64,cmd,reply,64)==1 && reply[0]==2);
     memcpy(snapshot,flash,sizeof(flash));
     assert(write_pair(1,8)==12 && write_pair(0xffff,0)==10);
-    for(int id=0x301;id<=0x304;id++) assert(write_pair(id,0)==11);
+    for(int id=0x301;id<=0x305;id++) assert(write_pair(id,0)==11);
     assert(write_pair(3,NAN)==7 && write_pair(3,400)==7);
     stable=false;
     assert(write_pair(3,42)==8);
@@ -238,13 +261,19 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    assert(calibration_update_cmd(8,in,out,13)==13 && out[0]==CAL_PACKET_CRC);
-    uint32_t check = fdb_calc_crc32(0,in,4);
-    memcpy(in+4,&check,4);
+    assert(calibration_update_cmd(8,in,out,13)==13 && out[0]==CAL_LENGTH);
+    assert(calibration_update_cmd(12,in,out,13)==13 && out[0]==CAL_PACKET_CRC);
+    uint32_t check = fdb_calc_crc32(0,in,8);
+    memcpy(in+8,&check,4);
+    assert(calibration_update_cmd(12,in,out,13)==13 && out[0]==CAL_LENGTH);
+    memcpy(in+4,"URAD",4);
+    check = fdb_calc_crc32(0,in,8);
+    memcpy(in+8,&check,4);
     idle = false;
-    assert(calibration_update_cmd(8,in,out,13)==13 && out[0]==CAL_BUSY);
+    assert(calibration_update_cmd(12,in,out,13)==13 && out[0]==CAL_BUSY);
     idle = true;
     check_upgrade();
+    check_coordinate_grid_ignored();
     check_pram();
     check_ids();
 #ifdef TEST_COMMAND_LINK
@@ -255,7 +284,7 @@ int main(int argc, char **argv)
     int first_erases = erases;
     for (int round = 1; round <= 12; ++round) {
         for (unsigned i = 0; i < CAL_POINTS; ++i)
-            table[i] = (calibration_delta_t){i+round,-(int)i-round};
+            table[i] = (calibration_angle_t){i+round,-(int)i-round};
         id = fdb_calc_crc32(0,table,sizeof(table));
         assert(calibration_table_begin(id,&p) == CAL_OK && !p.next);
         assert(calibration_table_write(id,13,in,13,&p) == CAL_SEQUENCE);
@@ -265,7 +294,7 @@ int main(int argc, char **argv)
         assert(p.saved == CAL_BLOCK && p.next == CAL_BLOCK+13);
         if (round == 2) check_interrupted_checkpoint();
         assert(boot());
-        if (round > 1) assert(config.grid && config.grid[0][0].du == round-1);
+        if (round > 1) assert(config.grid && config.grid[0][0].dtheta_x == round-1);
         else assert(!config.grid);
         assert(calibration_table_begin(id,&p) == CAL_OK && p.next == CAL_BLOCK);
         send_to(CAL_POINTS);
@@ -273,8 +302,8 @@ int main(int argc, char **argv)
         assert(boot() && !memcmp(config.grid,table,sizeof(table)));
         assert(g_pram->center_x_mm==4 && g_pram->work_half_mm==250);
         assert(calibration_table_begin(id,&p) == CAL_OK && p.next == CAL_POINTS);
-        calibration_delta_t delta;
-        assert(calibration_table_read(6560,&delta) && delta.dv == -6560-round);
+        calibration_angle_t delta;
+        assert(calibration_table_read(6560,&delta) && delta.dtheta_y == -6560-round);
     }
     assert(erases > first_erases);
     assert(!set_params(10,-10,0));
@@ -285,5 +314,5 @@ int main(int argc, char **argv)
     assert(calibration_table_write(id,6552,(uint8_t *)&table[6552],9,&p)==CAL_TABLE_CRC);
     assert(boot() && !memcmp(config.grid,table,sizeof(table)));
     assert(calibration_table_begin(id,&p)==CAL_OK && !p.next);
-    puts("PASS FlashDB GC, power cut, resume, version swap and CRC rejection");
+    puts("PASS FlashDB GC, power cut, resume, slot swap and CRC rejection");
 }
