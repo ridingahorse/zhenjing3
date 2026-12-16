@@ -110,5 +110,5 @@ bool calibration_start(const calibration_config_t *config)
 {
     static TaskHandle_t task;
     if (task || !config || !config->params) return false;
-    return xTaskCreate(calibration_task, "calibration", 320, (void *)config, 2, &task) == pdPASS;
+    return xTaskCreate(calibration_task, "calibration", 320, (void *)config, 4, &task) == pdPASS;
 }

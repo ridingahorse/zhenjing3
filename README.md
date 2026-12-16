@@ -93,10 +93,10 @@ flowchart LR
 
 | 任务 | 优先级 | 栈深度（StackType_t 个数） | 状态与等待条件 |
 | --- | ---: | ---: | --- |
-| [parser](APP/task/parser/parser.c) | 2 | 320 | `WAIT_HEAD → READ_CMD → READ_LEN → READ_PAYLOAD → READ_CRC → READ_TAIL`。零长度跳过载荷，默认跳过 CRC。接收环空时等待数据，命令环满时保留当前消息等待空间。 |
+| [parser](APP/task/parser/parser.c) | 3 | 320 | `WAIT_HEAD → READ_CMD → READ_LEN → READ_PAYLOAD → READ_CRC → READ_TAIL`。零长度跳过载荷，默认跳过 CRC。接收环空时等待数据，命令环满时保留当前消息等待空间。 |
 | [command](APP/task/command/command.c) | 2 | 1280 | `WAIT_COMMAND → EXECUTE_COMMAND → SEND_REPLY`。同步执行一次回调，发送环满时只重试提交应答。 |
-| [calibration](APP/task/calibration/calibration.c) | 2 | 320 | `WAIT_POINT → CALIBRATE_POINT → SEND_POSITION`。无效点丢弃，位置环满时保留计算结果等待空间。 |
-| [encoder](APP/task/encoder/encoder.c) | 2 | 256 | `WAIT_POSITION → ENCODE_FRAME → SEND_FRAME`。等待位置字，帧环满时保留编码结果等待空间。 |
+| [calibration](APP/task/calibration/calibration.c) | 4 | 320 | `WAIT_POINT → CALIBRATE_POINT → SEND_POSITION`。无效点丢弃，位置环满时保留计算结果等待空间。 |
+| [encoder](APP/task/encoder/encoder.c) | 5 | 256 | `WAIT_POSITION → ENCODE_FRAME → SEND_FRAME`。等待位置字，帧环满时保留编码结果等待空间。 |
 
 ## 各层职责
 

@@ -123,5 +123,5 @@ static void parser_task(void *arg)
 bool parser_start(void)
 {
     static TaskHandle_t task;
-    return !task && xTaskCreate(parser_task, "parser", 320, NULL, 2, &task) == pdPASS;
+    return !task && xTaskCreate(parser_task, "parser", 320, NULL, 3, &task) == pdPASS;
 }

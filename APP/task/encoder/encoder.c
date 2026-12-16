@@ -100,5 +100,5 @@ bool encoder_start(void)
 {
     static TaskHandle_t task;
     if (task) return false;
-    return xTaskCreate(encoder_task, "encoder", 256, NULL, 2, &task) == pdPASS;
+    return xTaskCreate(encoder_task, "encoder", 256, NULL, 5, &task) == pdPASS;
 }
