@@ -160,7 +160,7 @@
         <label>间距 Y (mm)<input id="autoStepY" type="number" min="0.02" step="0.02" value="50"></label>
         <label>Z (mm)<input id="autoZ" type="number" min="0.1" max="6553.5" step="0.1" value="1000"></label>
         <label>稳定等待 (ms)<input id="autoSettle" type="number" min="10" max="5000" step="10" value="300"></label>
-        <label>收敛容差 (mm)<input id="autoTol" type="number" min="0.01" step="0.01" value="0.10"></label>
+        <label>收敛容差 (px)<input id="autoTol" type="number" min="0.1" max="50" step="0.1" value="1.5"></label>
         <label>最大迭代<input id="autoMaxIter" type="number" min="1" max="20" step="1" value="10"></label>
       </div>
       <label class="autoCheck"><input id="autoZeroGrid" type="checkbox" checked> 开始前上传全零校正表（约 5 秒，保证按理想映射起步）</label>
@@ -168,8 +168,10 @@
       <progress id="autoProgress" max="1" value="0"></progress>
       <p id="autoStatus" role="status">请先连接串口并打开摄像头</p>
       <p id="autoResultText" class="packet">尚未生成校正表</p>
-      <div class="row"><button id="autoDownloadCsv" disabled>下载 CSV</button><button id="autoDownloadBin" disabled>下载 BIN</button><button id="autoUpload" disabled>上传到设备</button></div>
-      <small>当前 Z 平面下采样矩形外的 81×81 节点填 0；相机视野以外的区域未标定，请谨慎使用。</small>
+      <p id="autoVerifyState" role="status">上传校正表后可点击「验证 7×7 点」检查实际光斑与目标像素的偏差</p>
+      <div id="autoVerifyResult" class="packet" hidden></div>
+      <div class="row"><button id="autoDownloadCsv" disabled>下载 CSV</button><button id="autoDownloadBin" disabled>下载 BIN</button><button id="autoUpload" disabled>上传到设备</button><button id="autoVerify" disabled>验证 7×7 点</button></div>
+      <small>收敛判断在摄像头像素空间进行；Z 仅用于最后换算校正表，测试时可保持 1000 mm。采样矩形外的 81×81 节点填 0。</small>
     </article>
   </section>
   <article class="history">

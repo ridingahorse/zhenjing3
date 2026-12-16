@@ -508,40 +508,63 @@ function autoPreviewLoop(token) {
   requestAnimationFrame(()=>autoPreviewLoop(token));
 }
 
-async function autoBuildProbeMap(probe, z, settle) {
+async function autoBuildPixelMap(centerX, centerY, probe, z, settle) {
   if(!(probe>0)) throw Error("探测移动距离必须大于零");
-  if(probe/z > 0.4) throw Error("探测移动距离超出校正表范围（应 ≤ 0.4 × Z）");
-  const cx=device.cx, cy=device.cy;
-  const moves=[
-    {dx:0, dy:0, label:"中心"},
-    {dx:-probe, dy:probe, label:"左上"},
-    {dx:probe, dy:probe, label:"右上"},
-    {dx:probe, dy:-probe, label:"右下"},
-    {dx:-probe, dy:-probe, label:"左下"},
-  ];
-  const pairs=[];
-  let centerPx=null;
-  for(const m of moves) {
+  const baseX=AutoCal.quantize(centerX), baseY=AutoCal.quantize(centerY);
+  const maxProbe=Math.min(0.4*z-Math.abs(baseX-device.cx), 0.4*z-Math.abs(baseY-device.cy));
+  if(!(maxProbe>0)) throw Error("采样中心超出校正表范围，请调整中心坐标");
+  const probePoint=async(tx,ty,label)=>{
     if(autoStopFlag) throw Error("已停止");
-    const tx=AutoCal.quantize(cx+m.dx), ty=AutoCal.quantize(cy+m.dy);
-    autoSetStatus("autoStatus",`自动映射探测：${m.label} (${tx.toFixed(1)}, ${ty.toFixed(1)}) mm`);
+    const u=(tx-device.cx)/z, v=(ty-device.cy)/z;
+    if(Math.abs(u)>0.4 || Math.abs(v)>0.4)
+      throw Error(`自动映射探测点「${label}」超出校正表范围，请减小探测移动距离`);
+    autoSetStatus("autoStatus",`自动映射探测：${label} (${tx.toFixed(1)}, ${ty.toFixed(1)}) mm`);
     await autoMovePoint(tx,ty,z);
     await new Promise(resolve=>setTimeout(resolve,settle));
     if(autoStopFlag) throw Error("已停止");
-    let px;
-    try { px=await autoCaptureStable(); }
+    try { return await autoCaptureStable(); }
     catch(e) {
-      throw Error(`自动映射探测点「${m.label}」失败：${e.message}。请确保激光光斑在画面内，或减小探测移动距离`);
+      throw Error(`自动映射探测点「${label}」失败：${e.message}。请确保激光光斑在画面内，或调整探测移动距离`);
     }
-    if(!centerPx) centerPx=px;
-    pairs.push({px:px.x, py:px.y, x:tx, y:ty});
+  };
+  const p0=await probePoint(baseX,baseY,"中心");
+  let dist=probe, p1, p2, pxx, pyy, moveX, moveY, lenX=0, lenY=0;
+  for(let attempt=0;;++attempt) {
+    if(dist>maxProbe+1e-9) dist=maxProbe;
+    pxx=AutoCal.quantize(baseX+dist);
+    pyy=AutoCal.quantize(baseY+dist);
+    moveX=pxx-baseX; moveY=pyy-baseY;
+    p1=await probePoint(pxx,baseY,`+X 探测 (${dist} mm)`);
+    p2=await probePoint(baseX,pyy,`+Y 探测 (${dist} mm)`);
+    lenX=Math.hypot(p1.x-p0.x,p1.y-p0.y);
+    lenY=Math.hypot(p2.x-p0.x,p2.y-p0.y);
+    if(Math.min(lenX,lenY)>=2) break;
+    if(attempt<4 && dist+1e-9<maxProbe) {
+      const next=Math.min(dist*2,maxProbe);
+      if(next>dist+1e-9) {
+        dist=next;
+        autoSetStatus("autoStatus",`探测位移较小（X ${lenX.toFixed(2)} px，Y ${lenY.toFixed(2)} px），自动增大探测距离到 ${dist} mm`);
+        continue;
+      }
+    }
+    if(Math.min(lenX,lenY)<0.5)
+      throw Error(`探测时光斑移动像素过小（X ${lenX.toFixed(2)} px，Y ${lenY.toFixed(2)} px，探测距离 ${dist} mm）。请检查阈值/通道是否对准激光光斑，或确认振镜实际移动`);
+    break;
   }
-  let mapping;
-  try { mapping=AutoCal.fitCalibration(pairs); }
-  catch(e) {
-    throw Error("自动映射失败：探测点光斑没有随移动变化或位置异常，请检查阈值/通道是否对准真实激光光斑");
+  if(Math.abs(moveX)<1e-9 || Math.abs(moveY)<1e-9)
+    throw Error("探测移动距离太小，请增大探测移动距离");
+  const pxPerMmX={x:(p1.x-p0.x)/moveX, y:(p1.y-p0.y)/moveX};
+  const pxPerMmY={x:(p2.x-p0.x)/moveY, y:(p2.y-p0.y)/moveY};
+  let map;
+  try {
+    map=AutoCal.makeLinearMap({
+      originPx:p0, originWorld:{x:baseX,y:baseY},
+      pxPerMmX, pxPerMmY,
+    });
+  } catch(e) {
+    throw Error("自动映射失败："+e.message+"。请检查光斑是否随探测点正常移动");
   }
-  return {mapping, centerPx};
+  return {map, centerPx:p0, baseX, baseY, pxPerMmX, pxPerMmY, probeUsed:dist};
 }
 
 $("autoCamToggle").onclick=()=>autoStream?autoCloseCamera():autoOpenCamera();
@@ -634,6 +657,9 @@ function refreshAuto() {
   $("autoDownloadCsv").disabled=!autoResult || busy;
   $("autoDownloadBin").disabled=!autoResult || busy;
   $("autoUpload").disabled=!autoResult || !port || !synced || !device.ids.includes(16) || busy;
+  const canVerify=!!autoResult && !!port && synced && device.ready && !!autoStream && !busy &&
+    device.ids.some(x=>x===240||x===241);
+  $("autoVerify").disabled=!canVerify;
 }
 
 function autoDownloadBytes(name, bytes, type) {
@@ -648,6 +674,11 @@ $("autoStart").onclick=async()=>{
   autoRunning=true;
   autoStopFlag=false;
   autoCurrentPx=null;
+  autoResult=null;
+  $("autoVerifyState").textContent="";
+  $("autoVerifyState").className="";
+  $("autoVerifyResult").hidden=true;
+  $("autoVerifyResult").textContent="";
   autoSetStatus("autoStatus","准备开始自动校正…");
   refresh();
   try {
@@ -683,85 +714,172 @@ $("autoStart").onclick=async()=>{
     if(!Number.isFinite(probe)) throw Error("请填写有效的探测移动距离");
     autoSetStatus("autoStatus","正在自动探测光斑位置并建立映射…");
     autoMap=null;
-    const detected=await autoBuildProbeMap(probe,z,settle);
-    autoMap=detected.mapping;
-    const p0=detected.centerPx;
-    autoSetStatus("autoMapState",`自动映射已建立 · 探测距离 ${probe} mm · 拟合残差 ${autoMap.maxError.toFixed(3)} mm`);
+    const detected=await autoBuildPixelMap(centerX,centerY,probe,z,settle);
+    autoMap=detected.map;
+    const p0=detected.centerPx, baseX=detected.baseX, baseY=detected.baseY;
+    autoSetStatus("autoMapState",`自动映射已建立 · 探测距离 ${detected.probeUsed} mm · 像素/毫米 ${Math.hypot(detected.pxPerMmX.x,detected.pxPerMmX.y).toFixed(2)} / ${Math.hypot(detected.pxPerMmY.x,detected.pxPerMmY.y).toFixed(2)}`);
 
     const samples=Array.from({length:N},()=>Array(N).fill(null));
-    let done=0, maxErr=0, maxIterUsed=0;
+    let done=0, maxErrPx=0, maxIterUsed=0;
     const total=N*N;
     $("autoProgress").max=total;
     $("autoProgress").value=0;
     for(let r=0;r<N;++r) {
       for(let c=0;c<N;++c) {
         if(autoStopFlag) throw Error("已停止");
-        const targetX=AutoCal.quantize(centerX+(c-(N-1)/2)*stepX);
-        const targetY=AutoCal.quantize(centerY+(r-(N-1)/2)*stepY);
+        const targetX=AutoCal.quantize(baseX+(c-(N-1)/2)*stepX);
+        const targetY=AutoCal.quantize(baseY+(r-(N-1)/2)*stepY);
         const u=(targetX-device.cx)/z, v=(targetY-device.cy)/z;
         if(Math.abs(u)>0.4 || Math.abs(v)>0.4)
           throw Error(`节点 (${r+1},${c+1}) 超出校正表范围（|u|,|v| ≤ 0.4）`);
+        const desiredPx=AutoCal.applyH(autoMap.inv,targetX,targetY);
         autoSetStatus("autoStatus",`采样 ${done+1}/${total} · 节点 (${r+1},${c+1}) · 目标 (${targetX.toFixed(2)}, ${targetY.toFixed(2)}) mm`);
-        let cmdX=targetX, cmdY=targetY, converged=false, lastActual=null, lastErr=null, iter=0;
+        let cmdX=targetX, cmdY=targetY, converged=false, lastPx=null, lastErrPx=null, iter=0;
         for(iter=1;iter<=maxIter;++iter) {
           if(autoStopFlag) throw Error("已停止");
           await autoMovePoint(cmdX,cmdY,z);
           await new Promise(resolve=>setTimeout(resolve,settle));
           if(autoStopFlag) throw Error("已停止");
           let ctr=await autoCaptureStable();
-          if(iter===1 && Math.hypot(ctr.x-p0.x,ctr.y-p0.y)<=1.5) {
-            const expectedPx=AutoCal.applyH(autoMap.inv,targetX,targetY);
-            if(Math.hypot(expectedPx.x-p0.x,expectedPx.y-p0.y)>5) {
-              let moved=false;
-              for(let retry=0;retry<2 && !moved;++retry) {
-                await new Promise(resolve=>setTimeout(resolve,250));
-                ctr=await autoCaptureStable();
-                if(Math.hypot(ctr.x-p0.x,ctr.y-p0.y)>1.5) moved=true;
-              }
-              if(!moved)
-                throw Error("点位下发后光斑位置没有变化（仍与起始光斑重合），请检查阈值/通道是否对准真实激光光斑，并确认振镜已上电、点命令生效");
+          if(iter===1 && Math.hypot(ctr.x-p0.x,ctr.y-p0.y)<=1.5 &&
+             Math.hypot(desiredPx.x-p0.x,desiredPx.y-p0.y)>5) {
+            let moved=false;
+            for(let retry=0;retry<2 && !moved;++retry) {
+              await new Promise(resolve=>setTimeout(resolve,250));
+              ctr=await autoCaptureStable();
+              if(Math.hypot(ctr.x-p0.x,ctr.y-p0.y)>1.5) moved=true;
             }
+            if(!moved)
+              throw Error("点位下发后光斑位置没有变化（仍与起始光斑重合），请检查阈值/通道是否对准真实激光光斑，并确认振镜已上电、点命令生效");
           }
           autoCurrentPx=ctr;
-          const world=AutoCal.applyH(autoMap.H,ctr.x,ctr.y);
-          const ex=world.x-targetX, ey=world.y-targetY;
-          lastActual=world;
-          lastErr={x:ex,y:ey};
-          if(Math.hypot(ex,ey)<=tol) {converged=true;break;}
-          const nx=AutoCal.quantize(cmdX-ex), ny=AutoCal.quantize(cmdY-ey);
-          if(Math.abs(nx-targetX)>100 || Math.abs(ny-targetY)>100)
-            throw Error(`节点 (${r+1},${c+1}) 修正量异常：实测 (${world.x.toFixed(2)}, ${world.y.toFixed(2)}) mm，目标 (${targetX.toFixed(2)}, ${targetY.toFixed(2)}) mm`);
+          const errPx={x:ctr.x-desiredPx.x, y:ctr.y-desiredPx.y};
+          lastPx={x:ctr.x, y:ctr.y};
+          lastErrPx=errPx;
+          if(Math.hypot(errPx.x,errPx.y)<=tol) {converged=true;break;}
+          const dmmX=-(autoMap.Minv[0]*errPx.x + autoMap.Minv[1]*errPx.y);
+          const dmmY=-(autoMap.Minv[2]*errPx.x + autoMap.Minv[3]*errPx.y);
+          const nx=AutoCal.quantize(cmdX+dmmX), ny=AutoCal.quantize(cmdY+dmmY);
+          if(Math.abs(nx-targetX)>200 || Math.abs(ny-targetY)>200)
+            throw Error(`节点 (${r+1},${c+1}) 修正量异常：目标像素 (${desiredPx.x.toFixed(1)}, ${desiredPx.y.toFixed(1)})，实测像素 (${ctr.x.toFixed(1)}, ${ctr.y.toFixed(1)})，误差 (${errPx.x.toFixed(1)}, ${errPx.y.toFixed(1)}) px`);
           cmdX=nx; cmdY=ny;
         }
         if(!converged)
-          throw Error(`节点 (${r+1},${c+1}) 未收敛，残差 (${lastErr.x.toFixed(3)}, ${lastErr.y.toFixed(3)}) mm`);
+          throw Error(`节点 (${r+1},${c+1}) 未收敛：像素误差 (${lastErrPx.x.toFixed(1)}, ${lastErrPx.y.toFixed(1)}) px（容差 ${tol} px，最大迭代 ${maxIter}）`);
         const du=(targetX-cmdX)/z*1e6, dv=(targetY-cmdY)/z*1e6;
         if(Math.abs(Math.round(du))>32767 || Math.abs(Math.round(dv))>32767)
           throw Error(`节点 (${r+1},${c+1}) 补偿量超出 int16 范围`);
-        const err=Math.hypot(lastErr.x,lastErr.y);
-        if(err>maxErr) maxErr=err;
+        const errPx=Math.hypot(lastErrPx.x,lastErrPx.y);
+        if(errPx>maxErrPx) maxErrPx=errPx;
         if(iter>maxIterUsed) maxIterUsed=iter;
         samples[r][c]={
           targetX, targetY, cmdX, cmdY,
-          actualX:lastActual.x, actualY:lastActual.y,
-          errX:lastErr.x, errY:lastErr.y,
+          desiredPxX:desiredPx.x, desiredPxY:desiredPx.y,
+          actualPxX:lastPx.x, actualPxY:lastPx.y,
+          errPxX:lastErrPx.x, errPxY:lastErrPx.y,
           deltaU:Math.round(du), deltaV:Math.round(dv), iterations:iter,
         };
         done++;
         $("autoProgress").value=done;
-        $("autoResultText").textContent=`采样 ${done}/${total} · 当前最大残差 ${maxErr.toFixed(3)} mm`;
+        $("autoResultText").textContent=`采样 ${done}/${total} · 当前最大像素残差 ${maxErrPx.toFixed(2)} px`;
       }
     }
     const built=AutoCal.buildTable({samples,count:N,deviceCx:device.cx,deviceCy:device.cy,z});
     const table=Grid.parse(built.bytes);
-    autoResult={table,samples,count:N,maxErr,maxIterUsed,bounds:built.bounds,maxAbs:built.maxAbs};
-    $("autoResultText").textContent=`完成 ${total} 点 · 最大残差 ${maxErr.toFixed(3)} mm · 最多迭代 ${maxIterUsed} 次 · 最大补偿 ${built.maxAbs} × 10⁻⁶ · 未测区域填 0`;
+    autoResult={table,samples,count:N,maxErrPx,maxIterUsed,bounds:built.bounds,maxAbs:built.maxAbs,
+      z,map:autoMap,frameWidth:$("autoVideo").videoWidth,frameHeight:$("autoVideo").videoHeight};
+    $("autoResultText").textContent=`完成 ${total} 点 · 最大像素残差 ${maxErrPx.toFixed(2)} px · 最多迭代 ${maxIterUsed} 次 · 最大补偿 ${built.maxAbs} × 10⁻⁶ · 未测区域填 0`;
+    $("autoVerifyState").textContent="校正表已生成；上传到设备后可点击「验证 7×7 点」";
+    $("autoVerifyState").className="";
     autoSetStatus("autoStatus","自动校正完成，可下载或上传校正表");
-    log(`自动校正完成 · ${N}×${N} 点 · 最大残差 ${maxErr.toFixed(3)} mm`,"rx");
+    log(`自动校正完成 · ${N}×${N} 点 · 最大像素残差 ${maxErrPx.toFixed(2)} px`,"rx");
   } catch(e) {
     if(autoStopFlag) autoSetStatus("autoStatus","已停止自动校正");
     else autoSetStatus("autoStatus",e.message,true);
     log((autoStopFlag?"自动校正已停止":"自动校正失败")+" · "+e.message,"error");
+  } finally {
+    autoRunning=false;
+    autoCurrentPx=null;
+    refresh();
+  }
+};
+
+$("autoVerify").onclick=async()=>{
+  if(autoRunning || !autoResult) return;
+  autoRunning=true;
+  autoStopFlag=false;
+  autoCurrentPx=null;
+  $("autoVerifyState").textContent="准备验证…";
+  $("autoVerifyState").className="";
+  $("autoVerifyResult").hidden=true;
+  $("autoVerifyResult").textContent="";
+  autoSetStatus("autoStatus","开始验证当前校正表…");
+  refresh();
+  try {
+    if(!port || !synced) throw Error("请先连接串口并同步设备");
+    if(!device.ready) throw Error("XY2 输出未就绪");
+    if(!autoStream) throw Error("请先打开摄像头");
+    const video=$("autoVideo");
+    if(!autoResult.map || video.videoWidth!==autoResult.frameWidth || video.videoHeight!==autoResult.frameHeight)
+      throw Error("摄像头分辨率已变化或映射丢失，请重新执行自动校正");
+    const map=autoResult.map;
+    const z=autoResult.z;
+    const settle=$("autoSettle").valueAsNumber;
+    const tol=$("autoTol").valueAsNumber;
+    if(!Number.isFinite(settle) || settle<0) throw Error("稳定等待设置无效");
+    if(!Number.isFinite(tol) || tol<=0) throw Error("收敛容差设置无效");
+    const flat=[];
+    for(let r=0;r<autoResult.count;++r)
+      for(let c=0;c<autoResult.count;++c)
+        flat.push({r,c,s:autoResult.samples[r][c]});
+    const total=flat.length;
+    $("autoProgress").max=total;
+    $("autoProgress").value=0;
+    let maxPx=0, sumPx=0, maxMm=0, failed=0;
+    const lines=[];
+    for(let i=0;i<flat.length;++i) {
+      if(autoStopFlag) throw Error("已停止");
+      const {r,c,s}=flat[i];
+      autoSetStatus("autoStatus",`验证 ${i+1}/${total} · 节点 (${r+1},${c+1}) · 目标 (${s.targetX.toFixed(2)}, ${s.targetY.toFixed(2)}) mm`);
+      await autoMovePoint(s.targetX,s.targetY,z);
+      await new Promise(resolve=>setTimeout(resolve,settle));
+      if(autoStopFlag) throw Error("已停止");
+      let ctr;
+      try { ctr=await autoCaptureStable(); }
+      catch(e) { throw Error(`验证节点 (${r+1},${c+1}) 失败：${e.message}`); }
+      autoCurrentPx=ctr;
+      const desired={x:s.desiredPxX,y:s.desiredPxY};
+      const ex=ctr.x-desired.x, ey=ctr.y-desired.y;
+      const errPx=Math.hypot(ex,ey);
+      const world=AutoCal.applyH(map.H,ctr.x,ctr.y);
+      const errMm=Math.hypot(world.x-s.targetX,world.y-s.targetY);
+      const ok=errPx<=tol;
+      if(!ok) failed++;
+      if(errPx>maxPx) maxPx=errPx;
+      if(errMm>maxMm) maxMm=errMm;
+      sumPx+=errPx;
+      lines.push(`${ok?"OK  ":"FAIL"} (${r+1},${c+1}) 目标 (${s.targetX.toFixed(1)}, ${s.targetY.toFixed(1)}) mm · 像素误差 (${ex.toFixed(2)}, ${ey.toFixed(2)}) = ${errPx.toFixed(2)} px ≈ ${errMm.toFixed(2)} mm`);
+      $("autoProgress").value=i+1;
+      $("autoVerifyState").textContent=`验证中 ${i+1}/${total} · 当前最大 ${maxPx.toFixed(2)} px`;
+      $("autoVerifyResult").hidden=false;
+      $("autoVerifyResult").textContent=lines.join("\n");
+    }
+    const avgPx=sumPx/total;
+    const pass=total-failed;
+    $("autoVerifyState").textContent=`验证完成 · 通过 ${pass}/${total}（≤ ${tol} px）· 最大 ${maxPx.toFixed(2)} px · 平均 ${avgPx.toFixed(2)} px · 约 ${maxMm.toFixed(2)} mm`;
+    $("autoVerifyState").className=failed?"error":"";
+    autoSetStatus("autoStatus",failed?`验证完成：${failed} 个点超出像素容差`:"验证完成：全部点在容差内");
+    log(`自动校正验证完成 · ${pass}/${total} 通过 · 最大 ${maxPx.toFixed(2)} px`,"rx");
+  } catch(e) {
+    if(autoStopFlag) {
+      autoSetStatus("autoStatus","已停止验证");
+      $("autoVerifyState").textContent="验证已停止";
+    } else {
+      autoSetStatus("autoStatus",e.message,true);
+      $("autoVerifyState").textContent=e.message;
+      $("autoVerifyState").className="error";
+    }
+    log((autoStopFlag?"自动校正验证已停止":"自动校正验证失败")+" · "+e.message,"error");
   } finally {
     autoRunning=false;
     autoCurrentPx=null;
@@ -794,6 +912,8 @@ $("autoUpload").onclick=async()=>{
   try {
     await autoUploadTable(autoResult.table,r=>{$("autoProgress").value=r.next;});
     autoSetStatus("autoStatus","校正表已上传并生效");
+    $("autoVerifyState").textContent="校正表已上传；点击「验证 7×7 点」检查当前表中的实际落点误差";
+    $("autoVerifyState").className="";
     log("自动校正表已上传 · 最大补偿 "+autoResult.maxAbs+" × 10⁻⁶","rx");
   } catch(e) {
     if(autoStopFlag) autoSetStatus("autoStatus","已停止上传");

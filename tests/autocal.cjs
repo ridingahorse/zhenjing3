@@ -18,6 +18,21 @@ assert.ok(cal.maxError < 1e-6);
 assert.throws(() => AutoCal.fitCalibration(pairs.slice(0, 3)), /4/);
 assert.throws(() => AutoCal.fitCalibration([[0, 0], [1, 1], [2, 2], [3, 3]].map(([px, py]) => ({ px, py, x: px, y: py }))), /共线|不可逆/);
 
+// Linear probe-based pixel/command-mm mapping (handles rotation, mirror and scale).
+const lin = AutoCal.makeLinearMap({
+  originPx: {x: 100, y: 200},
+  originWorld: {x: -10, y: 5},
+  pxPerMmX: {x: 2, y: 0.5},
+  pxPerMmY: {x: -0.3, y: 1.5},
+});
+for (const [wx, wy] of [[-10,5],[0,0],[150,-120],[-55,80]]) {
+  const p = AutoCal.applyH(lin.inv, wx, wy);
+  const back = AutoCal.applyH(lin.H, p.x, p.y);
+  assert.ok(Math.abs(back.x - wx) < 1e-9 && Math.abs(back.y - wy) < 1e-9);
+}
+assert.throws(() => AutoCal.makeLinearMap({originPx:{x:0,y:0},originWorld:{x:0,y:0},
+  pxPerMmX:{x:1,y:1},pxPerMmY:{x:2,y:2}}), /共线/);
+
 // Bright-spot centroid.
 const width = 120, height = 80;
 const img = new Uint8ClampedArray(width * height * 4);

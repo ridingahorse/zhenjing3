@@ -105,6 +105,28 @@ const AutoCal = (() => {
     return { x: sumX / sumW, y: sumY / sumW, count, peak };
   }
 
+  // 由起始光斑像素和 X/Y 两个方向每毫米像素位移建立线性映射。
+  function makeLinearMap({ originPx, originWorld, pxPerMmX, pxPerMmY }) {
+    const vals=[originPx?.x,originPx?.y,originWorld?.x,originWorld?.y,
+      pxPerMmX?.x,pxPerMmX?.y,pxPerMmY?.x,pxPerMmY?.y];
+    if(!vals.every(Number.isFinite)) throw Error("探测映射数据无效");
+    const M=[pxPerMmX.x,pxPerMmY.x,pxPerMmX.y,pxPerMmY.y];
+    const det=M[0]*M[3]-M[1]*M[2];
+    if(Math.abs(det)<1e-9) throw Error("探测方向共线或位移过小，无法建立映射");
+    const Minv=[M[3]/det,-M[1]/det,-M[2]/det,M[0]/det];
+    const H=[
+      Minv[0], Minv[1], originWorld.x - Minv[0]*originPx.x - Minv[1]*originPx.y,
+      Minv[2], Minv[3], originWorld.y - Minv[2]*originPx.x - Minv[3]*originPx.y,
+      0, 0, 1,
+    ];
+    const inv=[
+      M[0], M[1], originPx.x - M[0]*originWorld.x - M[1]*originWorld.y,
+      M[2], M[3], originPx.y - M[2]*originWorld.x - M[3]*originWorld.y,
+      0, 0, 1,
+    ];
+    return {H, inv, M, Minv, originPx, originWorld, pxPerMmX, pxPerMmY};
+  }
+
   // 用 N×N 个采样节点构造 81×81 校正表；测量矩形外保持 0。
   function buildTable({ samples, count, deviceCx = 0, deviceCy = 0, z }) {
     if (!Number.isFinite(z) || z <= 0) throw Error("Z 必须大于零");
@@ -185,7 +207,7 @@ const AutoCal = (() => {
 
   return {
     GRID_SIZE, GRID_STEP, MIN_LIMIT,
-    quantize, fitCalibration, applyH, centroid, buildTable, tableToCsv,
+    quantize, fitCalibration, makeLinearMap, applyH, centroid, buildTable, tableToCsv,
   };
 })();
 if (typeof module !== "undefined") module.exports = AutoCal;

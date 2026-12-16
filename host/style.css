@@ -105,3 +105,5 @@ section#grid #gridSaved{accent-color:#4473b6}
 #autocal .primary{width:auto;padding:11px 16px}
 #autocal #autoStop{color:#b52b23;border-color:#e9b7ad;padding:11px 16px;white-space:nowrap}
 #autocal #autoStop:enabled{background:#bb392f;color:white}
+#autoVerifyState{margin:8px 0;color:var(--accent)}
+#autoVerifyResult{white-space:pre-wrap;max-height:260px;overflow:auto;margin:8px 0}
