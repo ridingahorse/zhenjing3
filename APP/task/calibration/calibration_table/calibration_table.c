@@ -3,14 +3,14 @@
 #include "pram_store.h"
 #include <string.h>
 
-_Static_assert(sizeof(calibration_delta_t) == 4, "du,dv must be packed int16");
+_Static_assert(sizeof(calibration_angle_t) == 4, "angle pair must be packed int16");
 _Static_assert(CAL_POINTS <= 65535 && CAL_POINTS <= 100 * CAL_BLOCK, "grid size");
 
 typedef struct {
     uint32_t generation, crc, saved, prefix_crc;
 } manifest_t;
 
-typedef calibration_delta_t grid_t[CAL_GRID_SIZE][CAL_GRID_SIZE];
+typedef calibration_angle_t grid_t[CAL_GRID_SIZE][CAL_GRID_SIZE];
 /* CCM 不供 DMA 访问。上电不清零，完整回读校验后才允许发布。 */
 static grid_t grids[2] __attribute__((section(".cal_grid"), aligned(4)));
 static calibration_config_t *settings;
@@ -18,12 +18,13 @@ static unsigned active;
 static manifest_t current, stage;
 static uint16_t next;
 static bool receiving;
-static const char *const headers[] = {"cal1.A", "cal1.B"};
+/* 只使用角度表键，避免加载同尺寸的旧坐标表或其续传进度。 */
+static const char *const headers[] = {"angl.A", "angl.B"};
 
 static void block_key(char key[10], unsigned slot, unsigned start)
 {
     unsigned block = start / CAL_BLOCK;
-    memcpy(key, "cal1.A.00", 10);
+    memcpy(key, "angl.A.00", 10);
     key[5] += slot;
     key[7] += block / 10;
     key[8] += block % 10;
@@ -31,7 +32,7 @@ static void block_key(char key[10], unsigned slot, unsigned start)
 
 static uint8_t *at(unsigned slot, unsigned index)
 {
-    return (uint8_t *)&grids[slot] + index * sizeof(calibration_delta_t);
+    return (uint8_t *)&grids[slot] + index * sizeof(calibration_angle_t);
 }
 
 static bool restore(unsigned slot, const manifest_t *m)
@@ -71,7 +72,7 @@ bool calibration_table_init(calibration_config_t *config)
     return true;
 }
 
-bool calibration_table_read(uint16_t index, calibration_delta_t *delta)
+bool calibration_table_read(uint16_t index, calibration_angle_t *delta)
 {
     if (!delta || index >= current.saved) return false;
     *delta = grids[active][index / CAL_GRID_SIZE][index % CAL_GRID_SIZE];

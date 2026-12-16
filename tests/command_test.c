@@ -134,7 +134,7 @@ void check_param_link(calibration_config_t *config)
     crc = fdb_calc_crc32(0, read.payload, 6);
     memcpy(read.payload+6, &crc, 4);
     exchange(read, ack);
-    cmd_msg_t info = {0,20,{1,2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}};
+    cmd_msg_t info = {0,20,{1,6,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}};
     memcpy(info.payload+2, &x, 4);
     memcpy(info.payload+6, &y, 4);
     exchange((cmd_msg_t){.cmd=1},info);
@@ -154,7 +154,7 @@ int main(void)
     static const pram_t params = PRAM_DEFAULTS;
     static const calibration_config_t config = {&params, NULL};
     assert(parser_start() && command_start(&config));
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,0,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,4,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
     exchange((cmd_msg_t){.cmd=17}, (cmd_msg_t){0,1,{17}});
     exchange((cmd_msg_t){18,1,{7}}, (cmd_msg_t){0,1,{18}});
     exchange((cmd_msg_t){.cmd=19}, (cmd_msg_t){0,1,{17}});
@@ -169,7 +169,7 @@ int main(void)
     exchange(p, (cmd_msg_t){0,1,{5}});
     assert(points == 0);
     running = true;
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,6,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
     exchange(p, (cmd_msg_t){0});
     assert(points == 1 && last.x == -12000 && last.y == 0 && last.h == 8000);
     p.cmd = 240;

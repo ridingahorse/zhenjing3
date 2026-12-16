@@ -262,6 +262,9 @@ window.addEventListener("pagehide",()=>run?.stop("页面关闭，已停止"));
 
 const pramFields=["pramX","pramY","pramHalf"];
 const readParamId=()=>supports(19)?19:17;
+const angleLsbId=0x0305;
+const currentParamIds=()=>device.angleGrid?[...pramIds,angleLsbId]:pramIds;
+const angleUnit=()=>device.angleLsb?Number((device.angleLsb*1e6).toPrecision(6))+" µrad":"—";
 const writeParamId=()=>supports(19) && supports(20)?20:18;
 const hasParams=()=>supports(readParamId());
 const paramValues=()=>[device.cx,device.cy,device.workHalf];
@@ -303,10 +306,12 @@ function refreshParams() {
     ["场中心 X",loaded?mm(device.cx):"—"],["场中心 Y",loaded?mm(device.cy):"—"],
     ["工作半幅",loaded?device.workHalf?mm(device.workHalf):"未设置":"—"],
     ["参考距离",loaded?mm(device.zRef):"—"],["光学半角",loaded?device.angle+"°":"—"],
-    ["网格间距",loaded?mm(device.step):"—"],["补偿分辨率",loaded?mm(device.lsb):"—"]
+    ["网格间距",loaded?mm(device.step):"—"],["兼容参数单位",loaded?mm(device.lsb):"—"]
   ];
+  if(device.angleGrid) entries.push(["角度补偿单位",angleUnit()]);
+  const idsInOrder=currentParamIds();
   metrics("paramValues",entries.map(([name,value],i)=>[
-    readParamId()===19?"0x"+pramIds[i].toString(16).padStart(4,"0")+"　"+name:name,value
+    readParamId()===19?"0x"+idsInOrder[i].toString(16).padStart(4,"0")+"　"+name:name,value
   ]));
   const z=$("z").valueAsNumber;
   $("spans").replaceChildren();
@@ -341,7 +346,7 @@ $("openGrid").onclick=()=>show("grid");
 $("tryPoint").onclick=()=>send(2);
 
 function requestBody(id) {
-  if(id===19) return pramBatch(pramIds);
+  if(id===19) return pramBatch(currentParamIds());
   if(id===18 || id===20) {
     const fields=pramFields.map(k=>$(k).valueAsNumber);
     if(id===18) return pramPayload(...fields);
@@ -363,9 +368,9 @@ function gridProgress(next,saved) {
 }
 
 function refreshGrid() {
-  const supported=synced && device.ids.includes(16);
+  const supported=synced && device.ids.includes(16) && device.angleGrid && device.angleLsb===Math.fround(1e-6);
   $("gridLink").textContent=!synced?"连接串口后自动检查固件支持。":
-    supported?"已支持 0x10 · 每帧最多 13 个节点":"当前固件不支持校正表更新";
+    supported?"已支持 0x10 · 每帧最多 13 个节点":"未确认固件支持 1 µrad 角度表，禁止更新";
   $("gridSend").disabled=!gridFile || !supported || device.pramSource===2 || !port || !!pending || !!run || uploading;
   $("gridPause").disabled=!uploading || pauseGrid;
   $("gridFile").disabled=uploading;
@@ -374,11 +379,11 @@ function refreshGrid() {
 }
 
 $("gridTemplate").onclick=()=>{
-  const rows=["row,col,du,dv"];
+  const rows=["row,col,dtheta_x,dtheta_y"];
   for(let i=0;i<Grid.count;i++) rows.push([Math.floor(i/81),i%81,"",""].join(","));
   const a=document.createElement("a");
   a.href=URL.createObjectURL(new Blob([rows.join("\r\n")],{type:"text/csv"}));
-  a.download="calibration-81x81.csv";
+  a.download="angle-urad-81x81.csv";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
@@ -399,7 +404,12 @@ $("gridFile").onchange=async e=>{
   try {
     if(file.size>1024*1024) throw Error("文件超过 1 MB");
     if(!/\.(bin|csv|txt)$/i.test(file.name)) throw Error("请选择 CSV、TXT 或 BIN");
-    const data=await (/\.bin$/i.test(file.name)?file.arrayBuffer():file.text());
+    const binary=/\.bin$/i.test(file.name);
+    if(binary && !confirm("裸 BIN 无法自动识别单位。请确认该文件为 µrad 角度表。旧 du/dv 表不能直接使用。")) {
+      e.target.value="";
+      return;
+    }
+    const data=await (binary?file.arrayBuffer():file.text());
     if(file!==$("gridFile").files[0]) return;
     displayGrid(Grid.parse(data));
   } catch(err) {
@@ -425,7 +435,7 @@ function displayGrid(table) {
       ctx.fillRect(i%81,80-Math.floor(i/81),1,1);
     });
     $("gridMap").hidden=false;
-    $("gridScale").textContent="颜色越深，补偿幅值越大 · 峰值 "+peak.toFixed(2)+" × 10⁻⁶";
+    $("gridScale").textContent="颜色越深，补偿幅值越大 · 峰值 "+peak.toFixed(2)+" µrad";
     details.textContent="6,561 节点 · 26,244 字节 · CRC32 "+gridFile.id.toString(16).padStart(8,"0").toUpperCase();
     refreshGrid();
 }
@@ -617,6 +627,7 @@ function feedback(id,body,request) {
     if(id===19) {
       const result=readBatch(body,request,false);
       values=decodeParams(pramIds.map(key=>result.values.get(key)),result.source);
+      if(device.angleGrid) values.angleLsb=result.values.get(angleLsbId);
     } else values=readPram(body);
     if(id===18 && (values.pramSource!==1 || hex(request.slice(1,13))!==hex(body.slice(2,14))))
       throw Error("写入值与回读不一致，请重新读取参数表");
@@ -627,7 +638,7 @@ function feedback(id,body,request) {
     const summary=["默认值","Flash 已保存","存储不可用，使用默认值"][pramSource]+
       " · 场中心 ("+cx.toFixed(3)+", "+cy.toFixed(3)+") mm · 工作半幅 "+
       (workHalf?workHalf.toFixed(3)+" mm":"未设置")+" · 参考距离 "+zRef+" mm · 半角 "+angle+
-      "° · 网格 "+step+" mm · LSB "+Number(lsb.toPrecision(6))+" mm";
+      "° · 网格 "+step+" mm"+(device.angleLsb?" · 角度单位 "+angleUnit():" · 兼容单位 "+Number(lsb.toPrecision(6))+" mm");
     $("pramSummary").textContent=summary;
     return summary;
   }

@@ -161,7 +161,7 @@ function info(body) {
   const v = new DataView(body.buffer, body.byteOffset, body.byteLength);
   const cx = v.getFloat32(2, true), cy = v.getFloat32(6, true);
   if (![cx, cy].every(Number.isFinite)) throw Error("场中心数据无效");
-  return {cx, cy, grid: !!(body[1] & 1), ready: !!(body[1] & 2), ids: [...body.slice(10)]};
+  return {cx, cy, angleGrid: !!(body[1] & 4), grid: !!(body[1] & 1), ready: !!(body[1] & 2), ids: [...body.slice(10)]};
 }
 
 const commands = {

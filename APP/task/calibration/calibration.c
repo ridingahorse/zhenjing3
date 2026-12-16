@@ -11,16 +11,18 @@ static float bilinear(float a, float b, float c, float d, float x, float y)
     return top + y * (bottom - top);
 }
 
-static bool compensate(const calibration_config_t *config, float *u, float *v)
+/* 网格始终按未补偿的归一化坐标索引，插值结果加到两轴投影角。 */
+static bool compensate(const calibration_config_t *config, float u, float v,
+                       float *tx, float *ty)
 {
     const pram_t *p = config->params;
-    const calibration_delta_t (*grid)[CAL_GRID_SIZE] = config->grid;
+    const calibration_angle_t (*grid)[CAL_GRID_SIZE] = config->grid;
     const float step = p->grid_step_mm / p->z_ref_mm;
-    const float lsb = p->delta_lsb_mm / p->z_ref_mm;
+    const float lsb = p->angle_lsb_rad;
     const unsigned last = CAL_GRID_SIZE - 1U;
     const float half = last * 0.5f;
-    float x = *u / step;
-    float y = *v / step;
+    float x = u / step;
+    float y = v / step;
     if (!(fabsf(x) <= half && fabsf(y) <= half)) return false;
 
     /* 最后一行、列属于末格，插值权重为 1。 */
@@ -30,10 +32,10 @@ static bool compensate(const calibration_config_t *config, float *u, float *v)
     unsigned j = y >= last ? last - 1U : (unsigned)y;
     x -= i;
     y -= j;
-    const calibration_delta_t *a = &grid[j][i];
-    const calibration_delta_t *b = &grid[j + 1U][i];
-    *u -= bilinear(a[0].du, a[1].du, b[0].du, b[1].du, x, y) * lsb;
-    *v -= bilinear(a[0].dv, a[1].dv, b[0].dv, b[1].dv, x, y) * lsb;
+    const calibration_angle_t *a = &grid[j][i];
+    const calibration_angle_t *b = &grid[j + 1U][i];
+    *tx += bilinear(a[0].dtheta_x, a[1].dtheta_x, b[0].dtheta_x, b[1].dtheta_x, x, y) * lsb;
+    *ty += bilinear(a[0].dtheta_y, a[1].dtheta_y, b[0].dtheta_y, b[1].dtheta_y, x, y) * lsb;
     return true;
 }
 
@@ -52,12 +54,12 @@ bool calibration_compute(const calibration_config_t *config, const point_t *poin
         float limit = p->work_half_mm / p->z_ref_mm;
         if (fabsf(u) > limit || fabsf(v) > limit) return false;
     }
-    if (config->grid && !compensate(config, &u, &v)) return false;
 
     const float angle_max = p->angle_max_deg * DEG_TO_RAD;
 
     float tx = atanf(u);
     float ty = atanf(v);
+    if (config->grid && !compensate(config, u, v, &tx, &ty)) return false;
     if (!(fabsf(tx) <= angle_max && fabsf(ty) <= angle_max)) return false;
 
     const float scale = 32767.0f / angle_max;
