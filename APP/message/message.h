@@ -15,6 +15,9 @@ typedef struct {
     uint8_t data[69]; /* HEAD + CMD + LEN + 64 字节载荷 + 可选 CRC + TAIL */
 } tx_msg_t;
 
+/* 线协议固定量化单位，不随参考距离或工作幅面改变。 */
+#define POINT_XY_UM 20.0f
+#define POINT_Z_UM 100.0f
 typedef struct {
     int32_t x, y;   /* 0.02 mm/LSB，兼容 F0 无符号和 F1 有符号坐标 */
     uint16_t h;     /* 0.1 mm/LSB */

@@ -10,15 +10,20 @@ bool pram_store_ready(void)
     return db.parent.init_ok;
 }
 
-bool pram_store_read(const char *key, void *data, size_t len)
+size_t pram_store_read_blob(const char *key, void *data, size_t capacity)
 {
-    if (!pram_store_ready() || !key || !data || !len) return false;
+    if (!pram_store_ready() || !key || !data || !capacity) return 0;
     struct fdb_blob blob;
     struct fdb_kv kv;
     if (!fdb_kv_get_obj(&db, key, &kv) || !kv.crc_is_ok ||
-        kv.status != FDB_KV_WRITE || kv.value_len != len) return false;
-    fdb_kv_to_blob(&kv, fdb_blob_make(&blob, data, len));
-    return fdb_blob_read(&db.parent, &blob) == len;
+        kv.status != FDB_KV_WRITE || !kv.value_len || kv.value_len > capacity) return 0;
+    fdb_kv_to_blob(&kv, fdb_blob_make(&blob, data, kv.value_len));
+    return fdb_blob_read(&db.parent, &blob) == kv.value_len ? kv.value_len : 0;
+}
+
+bool pram_store_read(const char *key, void *data, size_t len)
+{
+    return len && pram_store_read_blob(key, data, len) == len;
 }
 
 bool pram_store_write(const char *key, const void *data, size_t len)

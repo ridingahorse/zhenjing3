@@ -32,6 +32,9 @@
       </div>
       <div id="actions"><div class="row"><button id="center">选中场中心</button><span id="mode"></span></div>
       <div class="packet" id="preview"></div>
+      <button id="tryPoint" hidden>仅试算位置字 · 不移动</button>
+      <output id="words" hidden></output>
+      <button id="openGrid" hidden>打开校正表更新</button>
       <button id="send" class="primary">发送目标点</button></div>
       <div id="pathPanel" hidden>
         <fieldset id="pathInputs">
@@ -69,16 +72,38 @@
       </div>
     </article>
   </section>
+  <section id="parameters" data-title="全局参数" data-icon="≔" hidden>
+    <article>
+      <div class="row"><h2>当前生效值</h2><button id="readParams">重新读取</button></div>
+      <p id="paramSource" role="status"></p>
+      <dl id="paramValues" class="metrics"></dl>
+      <h2>幅面换算</h2>
+      <p id="spanHint"></p>
+      <div id="spans"></div>
+      <small>驱动半幅是指令域的理想值。实际可达范围由控制卡在查表后判断。</small>
+    </article>
+    <article>
+      <h2>编辑参数</h2>
+      <p><span id="writeMode"></span>修改场中心只改变平移量，校正表保持不变。</p>
+      <div id="paramForm"></div>
+      <div class="row"><button id="undoParams">还原生效值</button><small>填 0 仍检查网格和角度边界</small></div>
+      <p id="paramHint" role="status"></p>
+      <button class="primary" id="saveParams">写入 Flash 并生效</button>
+      <p>写入前请停机并禁光。写入成功后会影响下一次试算和运动。</p>
+      <h2>固件能力</h2>
+      <div id="capabilities"></div>
+    </article>
+  </section>
   <section id="console" data-title="命令调试" data-icon="≡" hidden>
     <article><div class="row"><h2>命令列表</h2><button id="sync">同步命令</button></div><p id="source"></p><div id="list"></div></article>
     <article class="panel"><h2 id="cmdTitle"></h2><p id="hint"></p>
       <div id="payload"><label>载荷 · HEX<textarea id="hex" spellcheck="false">55 AA 00 FF</textarea></label></div>
-      <div id="pramFields" hidden>
+      <div id="debugForm"><div id="pramFields" hidden>
         <label>场中心 X · mm<input type="number" step="any" id="pramX"></label>
         <label>场中心 Y · mm<input type="number" step="any" id="pramY"></label>
         <label>工作半幅 · mm<input type="number" min="0" step="any" id="pramHalf"></label>
       </div>
-      <p id="pramSummary" hidden></p>
+      </div><p id="pramSummary" hidden></p>
       <div id="editor"></div>
     </article>
   </section>
@@ -109,6 +134,35 @@
       <small>暂停或断电后，重新选择同一文件，点击「开始 / 续传」从已保存位置恢复。</small>
     </article>
   </section>
+  <section id="survey" data-title="标定与回检" data-icon="⊞" hidden>
+    <article>
+      <div class="row"><h2>01　采样与拟合</h2><button id="samplesCsv">下载 7 × 7 模板</button></div>
+      <p>在 Z = 1000 mm 的参考面采集 49 点。指令与实测坐标均相对场中心，单位 mm。请使用未补偿的原始采样数据，避免重复校正。</p>
+      <label>填入各点实测质心 X、Y 后导入 CSV
+        <input type="file" id="sampleFile" accept=".csv,.txt"></label>
+      <p class="packet" id="fitState" role="status">等待采样数据 · 本页只在本机计算</p>
+      <div id="fitResults" hidden>
+        <dl id="fitMetrics" class="metrics"></dl>
+        <div class="row"><button id="saveBin">导出 BIN</button><button id="saveFit">拟合报告</button></div>
+        <button id="useFit" class="primary">预览生成的校正表</button>
+      </div>
+      <details><summary>计算方法与采样条件</summary>
+        <p>预热至少 30 分钟，固定平整靶面并校准量测系统。模板覆盖 ±400 mm。各轴用二次多项式拟合实测减指令的误差，逐节点迭代反演并回代校验，生成 81 × 81 表。校正表只包含补偿量，不含中心平移。</p>
+        <p>预览不会写入设备。请核对拟合残差和补偿幅值，再到校正表更新页手动传输。</p>
+      </details>
+    </article>
+    <article>
+      <h2>02　独立回检</h2>
+      <p>用校正后的独立实测点检查工作幅面。建议覆盖边缘、四角和网格中点，各高度分别导入。</p>
+      <button id="checkCsv">下载回检模板</button>
+      <label>填写目标和实测坐标，单位 mm
+        <input type="file" id="checkFile" accept=".csv,.txt"></label>
+      <p id="checkState" class="packet" role="status">参考指标 · 最大定位误差 ≤ 0.1 mm</p>
+      <dl id="checkMetrics" class="metrics"></dl>
+      <button id="saveCheck" hidden>导出逐点误差</button>
+      <p>本页只统计导入数据。完整验收还需检查各高度覆盖、直线度和重复定位。</p>
+    </article>
+  </section>
   <article class="history">
     <div class="row"><h2>收发记录</h2><button id="clear">清空</button></div>
     <div id="log" aria-live="polite"></div>
@@ -117,5 +171,7 @@
 <script src="calibration.js"></script>
 <script src="protocol.js"></script>
 <script src="trajectory.js"></script>
+<script src="survey.js"></script>
 <script src="app.js"></script>
+<script src="survey-ui.js"></script>
 </body></html>

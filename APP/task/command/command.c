@@ -7,8 +7,8 @@
 #include <string.h>
 
 /* 回显用于联调。POINT 的 argv 已由 parser 替换为入环结果。 */
-static uint8_t copy_reply(uint8_t argc, const uint8_t *argv,
-                          uint8_t *reply, uint8_t capacity)
+static uint8_t copy_reply_cmd(uint8_t argc, const uint8_t *argv,
+                              uint8_t *reply, uint8_t capacity)
 {
     if (argc > capacity) return 0;
     memcpy(reply, argv, argc);
@@ -16,10 +16,10 @@ static uint8_t copy_reply(uint8_t argc, const uint8_t *argv,
 }
 
 static const calibration_config_t *settings;
-static uint8_t device_info(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity);
+static uint8_t device_info_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity);
 
 /* 只计算，不进入位置通道。STM32 小端顺序为 wx、wy。 */
-static uint8_t preview(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
+static uint8_t preview_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
 {
     if (!capacity) return 0;
     if (argc != 6 || capacity < 4) {
@@ -38,18 +38,20 @@ static uint8_t preview(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_
 }
 
 static const cmd_handler_t command_table[] = {
-    [CMD_ECHO]  = copy_reply,
-    [CMD_INFO]  = device_info,
-    [CMD_PREVIEW] = preview,
-    [CMD_GRID] = calibration_update,
+    [CMD_ECHO]  = copy_reply_cmd,
+    [CMD_INFO]  = device_info_cmd,
+    [CMD_PREVIEW] = preview_cmd,
+    [CMD_GRID] = calibration_update_cmd,
     [CMD_PRAM_READ] = pram_read_cmd,
     [CMD_PRAM_WRITE] = pram_write_cmd,
-    [CMD_POINT] = copy_reply,
-    [CMD_POINT_SIGNED] = copy_reply,
+    [CMD_PRAM_READ_IDS] = pram_read_ids_cmd,
+    [CMD_PRAM_WRITE_IDS] = pram_write_ids_cmd,
+    [CMD_POINT] = copy_reply_cmd,
+    [CMD_POINT_SIGNED] = copy_reply_cmd,
 };
 
 /* 版本、标志、两个小端 float 场中心(mm)、已注册命令码。 */
-static uint8_t device_info(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
+static uint8_t device_info_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
 {
     (void)argv;
     if (!capacity) return 0;

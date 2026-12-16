@@ -10,6 +10,7 @@
 
 | 模块 | 当前行为 | 代码入口 |
 | --- | --- | --- |
+| 上位机标定 | 导入 49 点原始读数，拟合并反演校正表，导出 BIN 和拟合报告，统计独立回检点。 | [survey.js](host/survey.js) · [界面](host/survey-ui.js) |
 | 全局参数表 | 读取和写入场中心、工作半幅。上电加载，共用校正表的 FlashDB 实例。 | [pram.h](APP/pram/pram.h) · [实现](APP/pram/pram.c) |
 | 校正表更新 | `0x10` 批量上传，支持进度固化、断电续传、校验后切换。 | [上位机](host/calibration.js) · [固件](APP/task/calibration/calibration_table/) |
 | 轨迹运动 | 折线支持点选、文件导入和插值。圆形支持圆心、半径、方向及每圈点数。两种轨迹均可单次或循环执行。 | [trajectory.js](host/trajectory.js) · [app.js](host/app.js) |
@@ -25,9 +26,11 @@
 
 - **视平面点动**　面向屏幕，向右为 +X，向上为 +Y，单位为 mm。原点为工件坐标 (0, 0)，光轴交点为场中心 (cx, cy)，默认两者重合，参数表可修改场中心。Z 是出射点到靶面的正距离，对应协议中的 h。安装方向需通过实机确认。每次发送的是绝对目标点，连续点击不会累加位移。
 - **幅面**　设置工作半幅后，视图按靶距缩放工作幅面。未设置工作半幅且未配置表时，视图显示场中心两侧各 Z × tan(22°) 的理想几何范围。Z = 1000 mm 时每轴约 ±404.03 mm。仅配置表时显示 ±0.40 Z 的查表范围。实际保证精度的工作幅面仍需实测确定。X/Y 步距 0.02 mm，Z 步距 0.1 mm。
-- **选点**　单击网格或修改数值只改变预览。「选中场中心」也只更新输入。点击「发送目标点」才会下发。命令调试页的「位置字试算」可复用当前坐标，只返回 WX、WY，不入队。新版固件报告输出未就绪时，点动禁用，仍可试算。断开串口不会停止 XY2 输出。
+- **选点**　单击网格或修改数值只改变预览。「选中场中心」也只更新输入。点击「发送目标点」才会下发。点动页的「仅试算位置字」和命令调试页的 `0x02` 都由控制卡计算，只返回 WX、WY，不入队。试算只支持有符号坐标。点动和轨迹优先使用 F1，两轴非负且超出 F1 正向范围时，若设备支持则自动改用 F0。新版固件报告输出未就绪时，点动禁用，仍可试算。断开串口不会停止 XY2 输出。
+- **全局参数**　连接后按 `0x01` 返回的命令列表启用功能。优先用 `0x13` 按 ID 读取 7 个参数和来源，旧固件回退至 `0x11`。已注册的命令显示绿色，灰色表示未注册或尚未同步。页面按点动页的 Z 分别显示驱动半幅 D、表半幅 T 和工作半幅 W。详见[全局参数表](#全局参数表)。
+- **标定与回检**　支持离线制作校正表和统计独立实测点。详见[标定与回检](#标定与回检)。
 - **校正表更新**　支持 CSV、TXT 和 BIN 文件，显示接收和固化进度。设备需注册 `0x10`。详见[校正表在线更新](#校正表在线更新)。
-- **命令调试**　连接时自动查询设备命令表，也可手动同步。一次等待一条同 CMD 应答，收发记录显示帧、反馈和错误。1.5 秒超时后断开，不自动重发。旧版设备返回不支持查询时回退到 00、F0，按默认中心预览，不支持负坐标。
+- **命令调试**　连接时自动查询设备命令表，也可手动同步。一次等待一条同 CMD 应答，收发记录显示帧、反馈和错误。校正表更新和参数写入等待 15 秒，其他命令等待 1.5 秒，超时后断开，不自动重发。旧版设备返回不支持查询时回退到 00、F0，按默认中心预览，不支持负坐标。
 - **扩展**　在 [index.html](host/index.html) 的 main 中添加带唯一 id、data-title、data-icon 的 section，侧栏自动注册。在 [protocol.js](host/protocol.js) 的 commands 中定义命令名称、输入类型和提示，在 [app.js](host/app.js) 的 feedback 中解释回包。同步到未知命令时可直接使用 HEX 收发。当前单帧查询最多列出 54 个命令。
 
 ### 按轨迹下发
@@ -56,9 +59,9 @@ flowchart LR
     H["上位机 · 单点 / 轨迹 / 命令"] -->|Web Serial| RX["USART1 RXNE"]
     RX -->|uart_to_parser| P["parser"]
     P -->|"parser_to_command<br/>普通命令或点入环结果"| C["command"]
-    C -->|"0x11 / 0x12"| R["pram · 全局参数表"]
+    C -->|"0x11～0x14"| R["pram · 全局参数表"]
     R -->|中心及工作半幅| K
-    C -->|"0x10"| U["calibration_update"]
+    C -->|"0x10"| U["calibration_update_cmd"]
     U --> G["calibration_table · FlashDB / FAL"]
     G -->|整表校验后切换| K
     C -->|command_to_uart| TX["USART1 TXE"]
@@ -145,7 +148,7 @@ DMA 每次批量读取至多 8 帧，不调用 FreeRTOS API。只有编码任务
 
 [main.c](APP/Core/Src/main.c) 完成 HAL 和时钟配置后，按以下顺序启动应用。
 
-1. 启用 CCM RAM，`pram_init()` 初始化 FAL 和共享 FlashDB，加载全局参数。将 `g_pram` 绑定到 `calibration.params`，再调用 `calibration_table_init()` 加载网格。
+1. 启用 CCM RAM，将 `g_pram` 绑定到 `calibration.params`。`pram_init()` 初始化 FAL 和共享 FlashDB，原地加载全局参数。成功后调用 `calibration_table_init()` 加载网格。
 2. `message_init()` 初始化六个通道，并把 `uart_to_parser` 绑定到串口 0。
    `uart->init()` 和 `uart->open()` 启动 USART1，波特率为 115200。
 3. 依次创建 encoder、calibration、command、parser 任务。
@@ -162,6 +165,8 @@ DMA 每次批量读取至多 8 帧，不调用 FreeRTOS API。只有编码任务
 │   ├── style.css                    页面布局和样式
 │   ├── app.js                       页面注册、串口会话、反馈和绘图
 │   ├── calibration.js               校正表文件解析、CRC32、批量组包和应答校验
+│   ├── survey.js                    49 点拟合、反演制表和独立回检
+│   ├── survey-ui.js                 标定文件、报告导出与网格预览
 │   ├── trajectory.js                折线插值、圆形采样、循环与逐点调度
 │   └── protocol.js                  命令描述、坐标编码、组帧及解帧
 ├── APP/
@@ -322,7 +327,7 @@ int cmd_dispatch(const cmd_handler_t *table, size_t count, uint8_t id,
                  uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity);
 ```
 
-1. 在 [command.h](APP/task/command/command.h) 中分配唯一命令码，在 [command.c](APP/task/command/command.c) 中实现回调并加入 `command_table`，表项写作 `[CMD_XXX] = cmd_xxx`。
+1. 在 [command.h](APP/task/command/command.h) 中分配唯一命令码，在所属模块实现以 `_cmd` 结尾的回调，并在 [command.c](APP/task/command/command.c) 的 `command_table` 中注册，例如 `[CMD_GRID] = calibration_update_cmd`。
 2. 回调按 `argc` 字节解释二进制 `argv`，自行检查参数。写入 `reply` 前检查 `capacity`，返回实际写入的字节数。两个缓冲区指针只在本次调用期间有效。
 3. `cmd_dispatch` 直接索引 `table[id]`，`count` 为数组元素数。未注册、索引越界、参数无效或回调返回长度超出容量时返回 `-1`。当前命令任务把这些失败统一映射为 `CMD_UNSUPPORTED`。
 4. 命令任务沿用请求 CMD 组帧，回调返回 0 时仍发送 `LEN=0` 的应答。回调无需直接操作 UART。
@@ -350,11 +355,13 @@ USART1 使用 115200 8N1，关闭 printf 输出。上下行均为 `55 CMD LEN PA
 | 命令 | 下行示例（CRC 关） | 上行示例 | 含义 |
 | --- | --- | --- | --- |
 | 0x00 | `55 00 02 55 AA AA` | `55 00 02 55 AA AA` | 联调回显，允许任意二进制载荷 |
-| 0x01 | `55 01 00 AA` | `55 01 12 01 02 00 00 00 00 00 00 00 00 00 01 02 10 11 12 F0 F1 AA` | 查询设备和已注册命令，示例为无校正表且输出已就绪 |
+| 0x01 | `55 01 00 AA` | `55 01 14 01 02 00 00 00 00 00 00 00 00 00 01 02 10 11 12 13 14 F0 F1 AA` | 查询设备和已注册命令，示例为无校正表且输出已就绪 |
 | 0x02 | `55 02 06 00 00 00 00 10 27 AA` | `55 02 04 00 80 00 80 AA` | 与 F1 同格式，仅试算，返回小端 uint16 WX、WY |
 | 0x10 | 见[更新协议](#校正表在线更新) | 13 字节载荷 | 开始、续传或批量写入校正节点 |
 | 0x11 | `55 11 00 AA` | 34 字节载荷 | 读取全局参数和来源 |
 | 0x12 | 见[参数协议](#全局参数表) | 成功返回同 0x11 的参数 | 写入参数，持久化成功后生效 |
+| 0x13 | 见[按 ID 批量读写](#按-id-批量读写) | 按请求顺序返回 ID 和生效值 | 读取指定参数 |
+| 0x14 | 见[按 ID 批量读写](#按-id-批量读写) | 返回所写 ID 和生效值 | 整批校验后一次提交 |
 | 0xF1 | `55 F1 06 20 D1 00 00 40 1F AA` | `55 F1 00 AA` | 小端 int16 X、Y 和 uint16 h，示例为 (−240, 0, 800) mm，仅确认接收 |
 | 0xF0 | `55 F0 06 01 00 02 00 03 00 AA` | `55 F0 00 AA` | 小端 uint16 的 x、y、h 已写入校正环，仅确认接收 |
 | 0xF0 | `55 F0 00 AA` | `55 F0 01 02 AA` | 点载荷长度错误，环满则错误字节为 03 |
@@ -366,22 +373,45 @@ USART1 使用 115200 8N1，关闭 printf 输出。上下行均为 `55 CMD LEN PA
 
 ## 全局参数表
 
-在「命令调试」选择 `0x11 读取参数表` 或 `0x12 写入参数表`。连接新版设备后自动读取，旧设备仍按原有命令列表工作。写入前请停机、禁光，确认新场中心和工作幅面符合标定结果。写入不会发送运动点，后续试算和运动点都会采用新参数。
+侧栏「全局参数」展示生效值和编辑区。「还原生效值」只撤销未写入的修改。「写入 Flash 并生效」优先用 `0x14` 提交改动项，核对应答后再用 `0x13` 同步全部生效值。首次直接保存默认值时提交三个可写项，旧版固件使用 `0x12` 整组写入。存储不可用时禁止参数和校正表写入。
+
+也可在「命令调试」选择 `0x11 读取参数表` 或 `0x12 写入参数表`。连接新版设备后自动读取，旧设备仍按原有命令列表工作。写入前请停机、禁光，确认新场中心和工作幅面符合标定结果。写入不会发送运动点，后续试算和运动点都会采用新参数。
 
 [pram.h](APP/pram/pram.h) 提供只读指针 `g_pram`。按《点灼振镜原理说明书 V1.2》第 3.1、5.3、5.5 节和附录 A，场中心独立于网格，每个目标点携带自己的 Z。调整中心后仍须核实工作区域落在已标定范围内。固件不额外引入旋转或缩放补偿。
 
-| 字段 | 出厂值 | 用途 |
-| --- | --- | --- |
-| `center_x_mm`、`center_y_mm` | 0、0 | 可写，坐标平移。各轴接受 −655.36 至 1310.70 mm，实际位置请求仍须满足所选 F0/F1 格式 |
-| `work_half_mm` | 0 | 可写，参考面工作正方形半边长，范围 [0,400) mm。0 表示未指定，仍检查网格和角度边界 |
-| `z_ref_mm`、`angle_max_deg` | 1000 mm、22° | 只读，归一化参考和驱动量化范围 |
-| `grid_step_mm`、`delta_lsb_mm` | 10 mm、0.001 mm | 只读，81 × 81 网格间距及补偿量单位 |
+| 参数 ID | 字段 | 出厂值 | 用途 |
+| --- | --- | --- | --- |
+| `0x0001`、`0x0002` | `center_x_mm`、`center_y_mm` | 0、0 | 可写，坐标平移。各轴接受 −655.36 至 1310.70 mm，实际位置请求仍须满足所选 F0/F1 格式 |
+| `0x0003` | `work_half_mm` | 0 | 可写，参考面工作正方形半边长，范围 [0,400) mm。0 表示未指定，仍检查网格和角度边界 |
+| `0x0301`、`0x0302` | `z_ref_mm`、`angle_max_deg` | 1000 mm、22° | 只读，归一化参考和驱动量化范围 |
+| `0x0303`、`0x0304` | `grid_step_mm`、`delta_lsb_mm` | 10 mm、0.001 mm | 只读，81 × 81 网格间距及补偿量单位 |
 
 填写工作半幅 200 mm 时，Z = 500 mm 对应场中心两侧各 100 mm。固件在查表前检查此范围，校正后仍按光学半角检查超限。只读参数与现有硬件和表格式绑定，改变光路或参考距离需重新标定。
 
-[pram_init()](APP/pram/pram.c) 在启动时选择 `pram1.A`、`pram1.B` 中最新且校验有效的记录。无有效记录使用默认值。挂载失败会返回 false，保留默认值供诊断，拒绝写入。只有三个可写参数需要固化，固定规格由固件提供。网格继续使用 `cal1.*` 键。运行期间由命令任务串行写库，运动通道空闲且 DMA 半区同步后才允许更改。写入另一份记录并回读校验成功后更新 RAM，重复写入已保存值不擦写 Flash。
+[pram_init()](APP/pram/pram.c) 优先选择 `pram2.A`、`pram2.B` 中最新且校验有效的记录。V2 保存代次、可写字段的 `(uint16 ID, float32 值)` 列表和 CRC32。缺少的新增字段沿用默认值。没有有效 V2 记录时读取旧 `pram1.A/B`，首次修改才写入 V2。旧固件只认识旧记录，降级不会看到 V2 中的修改。无有效记录使用默认值。挂载失败会返回 false，保留默认值供诊断，拒绝写入。只有三个可写参数需要固化，固定规格由固件提供。网格继续使用 `cal1.*` 键。运行期间由命令任务串行写库，运动通道空闲且 DMA 半区同步后才允许更改。写入另一份记录并回读校验成功后更新 RAM，重复写入已保存值不擦写 Flash。
 
-**命令协议** 采用工程原有同步帧。以下是本工程约定的载荷格式，多字节数据为小端。CRC32 与校正表协议相同，覆盖本载荷末尾 CRC32 之前的全部字节，独立于可选外帧 CRC8。
+### 按 ID 批量读写
+
+多字节数值均为小端。版本、数量、来源各占 1 字节，ID 为 uint16，值为 float32。每批 1～9 项。CRC32 覆盖载荷中校验码之前的所有字节，与校正表算法相同。
+
+| 方向 | 载荷 |
+| --- | --- |
+| `0x13` 读取 | `02 N [ID]×N CRC32` |
+| `0x14` 写入 | `02 N [ID VALUE]×N CRC32` |
+| 成功应答 | `02 SOURCE [ID VALUE]×N CRC32`，按请求顺序返回 |
+| 失败应答 | 单字节，沿用 V1 错误码，另有十进制 10 未知 ID、11 只读、12 重复 ID |
+
+读取场中心和工作半幅的完整帧为 `55 13 0C 02 03 01 00 02 00 03 00 64 8A 97 5C AA`。只修改工作半幅为 200 mm 的帧为 `55 14 0C 02 01 03 00 00 00 48 43 29 74 91 D0 AA`。这两个示例均关闭外层 CRC8。
+
+### 扩展参数和模块引用
+
+- 固件的 float32 参数在 [pram.h](APP/pram/pram.h) 的 `PRAM_FIELDS(X)` 中登记一行，依次填写稳定 ID、字段名、默认值、权限和范围。`RW` 含两端，`RW_LT` 不含上限，`RO` 只读。保留已发布的 ID。结构体、默认值、字段偏移、校验和 V2 持久化都由该表生成。新增字段需要在相应业务模块中实际使用，并在上位机配置显示名称、单位和输入控件。
+- 设备信息、位置字试算、校正任务通过同一个 `calibration.params` 读取实时值。命令任务处理 ID、校验和存储，逐点计算直接访问字段。校正表共用存储实例并使用 `PRAM_GRID_SIZE`。
+- 消息层的 XY、Z 量化单位由线协议规定。编码器将位置字转换成 XY2-100 帧，DMA 负责输出，二者无需再次平移或校正。引脚、时钟和缓冲区尺寸仍由板级配置及编译期常量定义。
+
+### V1 兼容协议
+
+采用工程原有同步帧。以下是本工程约定的载荷格式，多字节数据为小端。CRC32 与校正表协议相同，覆盖本载荷末尾 CRC32 之前的全部字节，独立于可选外帧 CRC8。
 
 - `pram_read_cmd` 对应 `0x11`，下行无载荷。
 - `pram_write_cmd` 对应 `0x12`，下行 17 字节，依次为版本 u8（1）、场中心 X、场中心 Y、工作半幅三个 float32、CRC32。上位机写入等待时间为 15 秒。
@@ -404,6 +434,15 @@ USART1 使用 115200 8N1，关闭 printf 输出。上下行均为 `55 CMD LEN PA
 4. 两轴分别取 `θ=atanf(u′)`、`θ=atanf(v′)`。任一轴超过 ±22° 时丢弃整点。通过后按 `32768 + round(θ × 32767 / θmax)` 量化，角度统一使用弧度。
 
 附录 B 的输入为 `{12000, 0, 8000}`，中心为零，补偿节点为 `{1200, 0}`。按正文式 (4)，`atan(0.2988) ≈ 0.290356`，输出为 `{57546, 32768}`。附录所列 57563 与公式不一致。
+
+## 标定与回检
+
+依据《点灼振镜原理说明书 V1.2》第 5～7 节，标定页离线处理 CSV，全程不自动发点或写入控制卡。当前制表规格与固件 V1 一致，仅支持 Z = 1000 mm、半幅 400 mm 的完整 7 × 7 模板。请勿用小幅面数据外推整表。
+
+1. 下载采样模板。使用未补偿的原始指令和测量数据，避免二次补偿。保留唯一正整数点号及指令列 `cmd_x,cmd_y`，填入实测质心 `measured_x,measured_y`。两组坐标均相对场中心，单位 mm。固件没有旁路校正或读回整张表的命令，已有非零表时请使用原始标定记录。
+2. 导入 CSV。按式 (9) 独立拟合两轴前向误差 E，按式 (11)～(13) 求解指令并保存目标减指令的补偿量。每个节点按参考面 0.001 mm 量化，检查 int16、驱动角及量化后回代误差。回代误差限为一个存储单位。拟合残差和回代误差都不能代表实测定位精度。
+3. 导出 BIN 或 JSON 拟合报告，报告含原始读数、系数、误差和表 CRC32。「预览生成的校正表」将数据传入更新页，核对后手动开始传输。
+4. 校正后用独立实测点回检。每个高度单独导入 `id,target_x,target_y,measured_x,measured_y`，目标和实测使用同一物理坐标系，单位 mm。界面统计平面距离的最大值、对应点号和 RMS，可导出逐点偏差。最大值按 0.1 mm 判断，仅覆盖本次样本。另需核实幅面覆盖、直线度和重复定位。
 
 ## 校正表在线更新
 
@@ -429,9 +468,9 @@ USART1 使用 115200 8N1，关闭 printf 输出。上下行均为 `55 CMD LEN PA
 
 ### 固化与切换
 
-[calibration_update.c](APP/task/calibration/calibration_table/calibration_update.c) 是命令表回调。[calibration_table.h](APP/task/calibration/calibration_table/calibration_table.h) 提供 `calibration_table_init` 启动加载、`calibration_table_read` 生效表单点读取、`calibration_table_begin` 续传协商、`calibration_table_write` 批量写入。初始化后仅命令任务写库。
+[calibration_update.c](APP/task/calibration/calibration_table/calibration_update.c) 提供命令表回调 `calibration_update_cmd`。[calibration_table.h](APP/task/calibration/calibration_table/calibration_table.h) 提供 `calibration_table_init` 启动加载、`calibration_table_read` 生效表单点读取、`calibration_table_begin` 续传协商、`calibration_table_write` 批量写入。初始化后仅命令任务写库。
 
-- `fdb` 位于 0x08040000～0x0807FFFF。链接脚本为固件保留前 256 KiB。FlashDB 按 S6、S7 各 128 KiB 建库，空白分区首次启动会初始化。无法识别的非空分区拒绝挂载，更新返回存储错误。没有有效表时使用理想 TAN 映射。烧录时全片擦除会同时清除表和进度。
+- `fdb` 位于 0x08040000～0x0807FFFF。链接脚本为固件保留前 256 KiB。FlashDB 按 S6、S7 各 128 KiB 建库，空白分区首次启动会初始化。无法识别的非空分区拒绝挂载，更新返回存储错误。没有有效表时使用理想 TAN 映射。烧录时全片擦除会同时清除全局参数、校正表和续传进度。
 - A/B 是同一 KVDB 内的逻辑槽，底层扇区由 FlashDB 回收。每 16 帧（208 节点）写入一个块，回读通过后保存版本、文件 ID、已保存数量和前缀 CRC32。掉电可能需要重发未固化的部分。更换文件会复用待更新槽，只保留一张表的续传进度。
 - 双表在 CCM RAM 占 52,488 字节，不由 DMA 访问。末块提交前回读完整表并检查整表 CRC32，通过后更新清单、切换指针。启动时选取最新且完整的有效版本。命令回调暂停任务调度，确认运动通道排空、DMA 两半区已同步后才处理该包。片内 Flash 擦写可能延迟中断，更新期间不要混发运动命令。
 
@@ -456,7 +495,7 @@ Makefile 自动收集 `APP` 下两级模块和 `APP/task/*/*/` 子模块、BSP�
 ```powershell
 gcc -std=c11 -O2 -Itests/host -IAPP/pram -IAPP/message -IAPP/task/calibration tests/calibration_test.c APP/task/calibration/calibration.c -lm -o build/calibration_test.exe
 .\build\calibration_test.exe
-gcc -std=c11 -O2 -Wno-pointer-to-int-cast -DTEST_FLASHDB -Itests/host -IAPP/pram -IAPP/Core/Inc -IAPP/message -IAPP/task/calibration -IAPP/task/calibration/calibration_table -Iframework/lib/flashdb -Iframework/lib/fal -Iframework/bsp/flash tests/calibration_table_test.c APP/pram/*.c APP/task/calibration/calibration_table/*.c framework/lib/flashdb/*.c framework/lib/fal/*.c -o build/calibration_table_test.exe
+gcc -std=c11 -O2 -Wno-pointer-to-int-cast -DTEST_FLASHDB -DTEST_COMMAND_LINK -Itests/host -IAPP/pram -IAPP/Core/Inc -IAPP/message -IAPP/task/calibration -IAPP/task/calibration/calibration_table -IAPP/task/parser -IAPP/task/command -Iframework/lib/flashdb -Iframework/lib/fal -Iframework/bsp/flash tests/calibration_table_test.c tests/command_test.c APP/task/command/command.c APP/task/parser/parser.c APP/task/calibration/calibration.c framework/component/cmd/cmd.c APP/pram/*.c APP/task/calibration/calibration_table/*.c framework/lib/flashdb/*.c framework/lib/fal/*.c -lm -o build/calibration_table_test.exe
 .\build\calibration_table_test.exe
 gcc -std=c11 -O2 -Itests/host -IAPP/pram -IAPP/Core/Inc -IAPP/message -IAPP/task/calibration -IAPP/task/parser -IAPP/task/command tests/command_test.c APP/task/command/command.c APP/task/parser/parser.c APP/task/calibration/calibration.c framework/component/cmd/cmd.c -lm -o build/command_test.exe
 .\build\command_test.exe
@@ -466,6 +505,7 @@ gcc -std=c11 -O2 -Itests/host/xy2 -Itests/host -IAPP/Core/Inc -IAPP/message -IAP
 gcc -std=c11 -O2 -Itests/host/xy2 -Itests/host -IAPP/Core/Inc -IAPP/message -Iframework/bsp/dma -Iframework/lib/loopbuf tests/message_batch_test.c framework/lib/loopbuf/loopbuf.c -o build/message_batch_test.exe
 .\build\message_batch_test.exe
 node tests/host_protocol.cjs
+node tests/survey.cjs
 node tests/trajectory.cjs
 ```
 
@@ -476,6 +516,7 @@ node tests/trajectory.cjs
 ```sh
 node tests/trajectory_ui.cjs
 node tests/calibration_ui.cjs
+node tests/capabilities_ui.cjs
 ```
 
 ### 实机串口

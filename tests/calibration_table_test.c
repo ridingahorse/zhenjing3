@@ -2,6 +2,7 @@
 #include "framework.h"
 #include "calibration_table.h"
 #include "calibration_update.h"
+#include "pram_store.h"
 #include <string.h>
 #include <assert.h>
 #include <setjmp.h>
@@ -12,9 +13,9 @@ static uint8_t flash[4 * SECTOR];
 static int erases, cut = -1;
 static jmp_buf reset;
 static uint8_t snapshot[sizeof(flash)];
-static bool idle = true;
+static bool idle = true, stable = true;
 bool message_motion_idle(void) { return idle; }
-bool app_dma_stable(void) { return true; }
+bool app_dma_stable(void) { return stable; }
 
 static int read_mem(long off, uint8_t *buf, size_t size)
 {
@@ -129,6 +130,80 @@ static void check_pram(void)
     puts("PASS pram defaults, CRC, range, busy, readback, unchanged write and power cut");
 }
 
+static uint8_t write_pair(uint16_t id, float value)
+{
+    uint8_t cmd[18]={2,2,1,0}, reply[64];
+    float x=14;
+    memcpy(cmd+4,&x,4);
+    memcpy(cmd+8,&id,2);
+    memcpy(cmd+10,&value,4);
+    uint32_t crc=fdb_calc_crc32(0,cmd,14);
+    memcpy(cmd+14,&crc,4);
+    unsigned n=pram_write_ids_cmd(18,cmd,reply,sizeof(reply));
+    if(n==1) return reply[0];
+    assert(n==18 && reply[0]==2 && reply[1]==1 && !memcmp(cmd+2,reply+2,12));
+    memcpy(&crc,reply+14,4);
+    assert(crc==fdb_calc_crc32(0,reply,14));
+    return 0;
+}
+
+static void check_ids(void)
+{
+    uint8_t cmd[64]={2,2,4,3,1,0}, reply[64];
+    uint32_t crc=fdb_calc_crc32(0,cmd,6);
+    memcpy(cmd+6,&crc,4);
+    assert(pram_read_ids_cmd(10,cmd,reply,18)==18 && reply[1]==1);
+    assert(reply[2]==4 && reply[3]==3 && !memcmp(reply+4,&g_pram->delta_lsb_mm,4));
+    assert(reply[8]==1 && !memcmp(reply+10,&g_pram->center_x_mm,4));
+    assert(pram_read_ids_cmd(10,cmd,reply,17)==1 && reply[0]==2);
+    cmd[6]^=1;
+    assert(pram_read_ids_cmd(10,cmd,reply,64)==1 && reply[0]==6);
+    assert(pram_write_ids_cmd(18,cmd,reply,64)==1 && reply[0]==6);
+    cmd[1]=10;
+    assert(pram_write_ids_cmd(64,cmd,reply,64)==1 && reply[0]==2);
+    memcpy(snapshot,flash,sizeof(flash));
+    assert(write_pair(1,8)==12 && write_pair(0xffff,0)==10);
+    for(int id=0x301;id<=0x304;id++) assert(write_pair(id,0)==11);
+    assert(write_pair(3,NAN)==7 && write_pair(3,400)==7);
+    stable=false;
+    assert(write_pair(3,42)==8);
+    stable=true;
+    assert(!memcmp(snapshot,flash,sizeof(flash)) && g_pram->center_x_mm==4);
+    if (!setjmp(reset)) {
+        cut=41;
+        write_pair(3,42);
+        assert(0);
+    }
+    cut=-1;
+    assert(boot() && g_pram->center_x_mm==4 && g_pram->work_half_mm==250);
+    assert(!write_pair(3,42));
+    assert(boot() && g_pram->center_x_mm==14 && g_pram->center_y_mm==-6 &&
+           g_pram->work_half_mm==42);
+    memcpy(snapshot,flash,sizeof(flash));
+    assert(!write_pair(3,42) && !memcmp(snapshot,flash,sizeof(flash)));
+    assert(!set_params(4,-6,250));
+    puts("PASS batched IDs, order, atomic validation, DMA busy, power cut and V1/V2 coexistence");
+}
+
+static void check_upgrade(void)
+{
+    struct { uint32_t gen; float x,y,half; uint32_t crc; } old={42,18,-12,222,0};
+    old.crc=fdb_calc_crc32(0,&old,16);
+    assert(pram_store_write("pram1.B",&old,sizeof(old)));
+    assert(boot() && g_pram->center_x_mm==18 && g_pram->work_half_mm==222);
+    assert(!write_pair(3,123) && boot() && g_pram->center_y_mm==-12);
+    assert(g_pram->center_x_mm==14 && g_pram->work_half_mm==123);
+    uint8_t raw[64];
+    size_t n=pram_store_read_blob("pram2.A",raw,sizeof(raw));
+    assert(n==26);
+    raw[4]^=1;
+    assert(pram_store_write("pram2.A",raw,n));
+    assert(boot() && g_pram->center_x_mm==18);
+    memset(flash,255,sizeof(flash));
+    assert(boot());
+    puts("PASS V1 migration, ID persistence and damaged V2 record fallback");
+}
+
 int main(int argc, char **argv)
 {
     (void)argv;
@@ -137,7 +212,7 @@ int main(int argc, char **argv)
     assert(!boot() && !erases && set_params(2,3,200)==9);
     flash[2*SECTOR] = 255;
     assert(boot() && !config.grid);
-    uint8_t in[64] = {0}, out[34];
+    uint8_t in[64] = {0}, out[64];
     if (argc > 1) {
         /* Hex payload bridge for the browser test. */
         char line[140];
@@ -148,11 +223,14 @@ int main(int argc, char **argv)
                 puts("RESET");
             } else {
                 int read = line[0]=='P', write = line[0]=='W';
-                char *payload = line + (read || write);
+                int get = line[0]=='G', set = line[0]=='S';
+                char *payload = line + (read || write || get || set);
                 while (n < 64 && sscanf(payload + 2*n,"%2hhx",&in[n]) == 1) ++n;
                 unsigned len = read ? pram_read_cmd(n,in,out,sizeof(out)) :
                                write ? pram_write_cmd(n,in,out,sizeof(out)) :
-                                       calibration_update(n,in,out,sizeof(out));
+                               get ? pram_read_ids_cmd(n,in,out,sizeof(out)) :
+                               set ? pram_write_ids_cmd(n,in,out,sizeof(out)) :
+                                       calibration_update_cmd(n,in,out,sizeof(out));
                 for (unsigned i = 0; i < len; ++i) printf("%02x",out[i]);
                 puts("");
             }
@@ -160,13 +238,20 @@ int main(int argc, char **argv)
         }
         return 0;
     }
-    assert(calibration_update(8,in,out,13)==13 && out[0]==CAL_PACKET_CRC);
+    assert(calibration_update_cmd(8,in,out,13)==13 && out[0]==CAL_PACKET_CRC);
     uint32_t check = fdb_calc_crc32(0,in,4);
     memcpy(in+4,&check,4);
     idle = false;
-    assert(calibration_update(8,in,out,13)==13 && out[0]==CAL_BUSY);
+    assert(calibration_update_cmd(8,in,out,13)==13 && out[0]==CAL_BUSY);
     idle = true;
+    check_upgrade();
     check_pram();
+    check_ids();
+#ifdef TEST_COMMAND_LINK
+    extern void check_param_link(calibration_config_t *);
+    check_param_link(&config);
+    assert(!set_params(4,-6,250));
+#endif
     int first_erases = erases;
     for (int round = 1; round <= 12; ++round) {
         for (unsigned i = 0; i < CAL_POINTS; ++i)

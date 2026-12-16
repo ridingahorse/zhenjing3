@@ -9,7 +9,10 @@ const inPath = () => page==="move" && pathMode;
 const circleMode = () => $("shape").value==="circle";
 let pickingRadius=false;
 const coords = () => ["x","y","z"].map(k => $(k).valueAsNumber);
-const pointId = () => device.ids.includes(241) ? 241 : 240;
+const pointId = (xy=coords()) => motionId(device,xy);
+const supports = id => device!==defaults && device.ids.includes(id);
+let previewResult=null;
+const busy = () => !!(pending || run || uploading || connecting);
 const current = () => page === "move" ? pointId() : selected;
 const descriptor = id => commands[id] || {name:"扩展命令",kind:"hex",hint:"请根据固件定义填写十六进制载荷。"};
 const isPoint = id => descriptor(id).kind === "point";
@@ -139,7 +142,7 @@ $("center").onclick = () => {
 new ResizeObserver(draw).observe($("plane"));
 
 function preparePath() {
-  const z=$("z").valueAsNumber, hz=$("hz").valueAsNumber, id=pointId();
+  const z=$("z").valueAsNumber, hz=$("hz").valueAsNumber, formats=new Set();
   const circle=circleMode(), repeat=$("repeat").checked;
   $("lineInputs").hidden=$("lineStep").hidden=circle;
   $("circleInputs").hidden=$("circleStep").hidden=!circle;
@@ -151,7 +154,11 @@ function preparePath() {
   vertices=[]; planned=[];
   try {
     const check=([x,y],i)=>{
-      try { pointPayload(id,[x,y,z],device); }
+      try {
+        const id=pointId([x,y]);
+        pointPayload(id,[x,y,z],device);
+        formats.add(id);
+      }
       catch(e) { throw Error("第 "+(i+1)+" 点 · "+e.message); }
     };
     let result;
@@ -160,7 +167,7 @@ function preparePath() {
       result=circlePath(cx,cy,r,$("samples").valueAsNumber,$("direction").value==="cw");
       // Validate extrema even if the sample count isn't a multiple of four.
       for(const [x,y] of [[cx+r,cy],[cx-r,cy],[cx,cy+r],[cx,cy-r]]) {
-        pointPayload(id,[x,y,z],device);
+        pointPayload(pointId([x,y]),[x,y,z],device);
       }
     } else {
       vertices=parsePath($("vertices").value);
@@ -177,10 +184,10 @@ function preparePath() {
     if (!(hz>=.1 && hz<=500)) throw Error("下发频率范围为 0.1 至 500 Hz");
     summary.className="packet";
     const duration=((planned.length-1)/hz).toFixed(2);
-    summary.textContent=code(id)+" · "+(repeat?
+    summary.textContent=[...formats].map(code).join(" / ")+" · "+(repeat?
       (planned.length-1)+" 点/周期 · 约 "+duration+" s/周期":
       planned.length+" 点 · 预计 "+duration+" s");
-    $("startPath").disabled=!port || !!pending || !synced || !device.ready || !device.ids.includes(id);
+    $("startPath").disabled=!port || !!pending || !synced || !device.ready || [...formats].some(id=>!supports(id));
     if($("startPath").disabled && !pending) summary.textContent+=" · 需连接并同步就绪设备";
   } catch(e) {
     summary.className="packet"+(!circle && !$("vertices").value.trim()?"":" error");
@@ -235,14 +242,14 @@ $("startPath").onclick=()=>{
   if(run || !inPath() || document.hidden) return;
   preparePath();
   if($("startPath").disabled) return;
-  const hz=$("hz").valueAsNumber, z=$("z").valueAsNumber, id=pointId();
-  run=new PathRun(planned,hz,([x,y])=>send(id,[x,y,z]),reportPath,(job,reason,failed)=>{
+  const hz=$("hz").valueAsNumber, z=$("z").valueAsNumber;
+  run=new PathRun(planned,hz,([x,y])=>send(pointId([x,y]),[x,y,z]),reportPath,(job,reason,failed)=>{
     run=null;
     reportPath(job,reason,failed);
     refresh();
   },$("repeat").checked);
   pickingRadius=false;
-  log((circleMode()?"圆形":"折线")+(run.repeat?"循环":"单次")+"下发 "+code(id)+" · "+run.span+" 点 · "+hz+" Hz · Z "+z+" mm","tx");
+  log((circleMode()?"圆形":"折线")+(run.repeat?"循环":"单次")+"下发 "+[...new Set(planned.map(pointId))].map(code).join("/")+" · "+run.span+" 点 · "+hz+" Hz · Z "+z+" mm","tx");
   painted=0;
   reportPath(run);
   refresh();
@@ -254,8 +261,96 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden) run?.stop
 window.addEventListener("pagehide",()=>run?.stop("页面关闭，已停止"));
 
 const pramFields=["pramX","pramY","pramHalf"];
+const readParamId=()=>supports(19)?19:17;
+const writeParamId=()=>supports(19) && supports(20)?20:18;
+const hasParams=()=>supports(readParamId());
+const paramValues=()=>[device.cx,device.cy,device.workHalf];
+function restoreParams() {
+  const values=paramValues();
+  pramFields.forEach((k,i)=>$(k).value=device.pramSource===undefined?"":Number(values[i].toPrecision(9)));
+}
+function metrics(id,rows) {
+  $(id).replaceChildren();
+  for(const [name,value] of rows) {
+    const dt=document.createElement("dt"), dd=document.createElement("dd");
+    dt.textContent=name;
+    dd.textContent=value;
+    $(id).append(dt,dd);
+  }
+}
+function refreshParams() {
+  const loaded=synced && hasParams() && device.pramSource!==undefined;
+  const writable=loaded && supports(writeParamId()) && device.pramSource!==2;
+  const source=["默认值","Flash 已保存","存储不可用，使用默认值"][device.pramSource];
+  $("readParams").disabled=busy() || !hasParams();
+  $("undoParams").disabled=busy() || !loaded;
+  for(const k of pramFields) $(k).disabled=busy() || !writable;
+  $("saveParams").disabled=true;
+  if(page!=="parameters") return;
+  $("paramSource").textContent=loaded?"来源 · "+source+(readParamId()===19?" · ID 批量协议":" · 兼容协议 V1"):device===defaults?"连接串口后自动读取设备参数":
+    !hasParams()?"该固件未提供参数读取":$("pramSummary").textContent || "参数尚未同步，请重新读取";
+  $("capabilities").replaceChildren();
+  const ids=new Set([...defaults.ids,...device.ids]);
+  for(const id of ids) {
+    const chip=document.createElement("span");
+    chip.textContent=code(id)+" "+descriptor(id).name;
+    chip.className=supports(id)?"available":"";
+    chip.title=device===defaults?"未同步":supports(id)?"已注册":"未注册";
+    $("capabilities").append(chip);
+  }
+  const mm=n=>Number(n.toPrecision(7))+" mm";
+  const entries=[
+    ["场中心 X",loaded?mm(device.cx):"—"],["场中心 Y",loaded?mm(device.cy):"—"],
+    ["工作半幅",loaded?device.workHalf?mm(device.workHalf):"未设置":"—"],
+    ["参考距离",loaded?mm(device.zRef):"—"],["光学半角",loaded?device.angle+"°":"—"],
+    ["网格间距",loaded?mm(device.step):"—"],["补偿分辨率",loaded?mm(device.lsb):"—"]
+  ];
+  metrics("paramValues",entries.map(([name,value],i)=>[
+    readParamId()===19?"0x"+pramIds[i].toString(16).padStart(4,"0")+"　"+name:name,value
+  ]));
+  const z=$("z").valueAsNumber;
+  $("spans").replaceChildren();
+  $("spanHint").textContent="按点动页的靶距 Z 换算每轴半幅";
+  if(loaded && z>0 && z<=6553.5) {
+    $("spanHint").textContent="靶距 "+z+" mm · 每轴半幅";
+    const drive=z*Math.tan(device.angle*Math.PI/180);
+    for(const [name,half] of [["D　驱动",drive],["T　校正表",device.grid?40*device.step*z/device.zRef:0],
+        ["W　工作",device.workHalf*z/device.zRef]]) {
+      const row=document.createElement("div"), bar=document.createElement("meter");
+      bar.max=drive; bar.value=half;
+      row.append(name,bar,half?"±"+Number(half.toFixed(3))+" mm":"未设置");
+      $("spans").append(row);
+    }
+  }
+  const hint=$("paramHint");
+  hint.className="";
+  hint.textContent=!loaded?"同步后可编辑":!writable?"当前只能读取":"";
+  $("writeMode").textContent=!writable?"":writeParamId()===20?"按 ID 提交改动项，整批校验通过后一起生效。":"当前固件按 V1 同时写入三个字段。";
+  if(!writable) return;
+  try {
+    validatePram(...pramFields.map(k=>$(k).valueAsNumber));
+    const changed=pramFields.some((k,i)=>Math.fround($(k).valueAsNumber)!==paramValues()[i]);
+    hint.textContent=changed?"有未写入的修改":"与当前生效值一致";
+    $("saveParams").disabled=busy() || (!changed && device.pramSource===1);
+  } catch(e) { hint.textContent=e.message; hint.className="error"; }
+}
+$("readParams").onclick=()=>send(readParamId());
+$("undoParams").onclick=()=>{restoreParams();refresh();};
+$("saveParams").onclick=()=>send(writeParamId());
+$("openGrid").onclick=()=>show("grid");
+$("tryPoint").onclick=()=>send(2);
+
 function requestBody(id) {
-  if(id===18) return pramPayload(...pramFields.map(k=>$(k).valueAsNumber));
+  if(id===19) return pramBatch(pramIds);
+  if(id===18 || id===20) {
+    const fields=pramFields.map(k=>$(k).valueAsNumber);
+    if(id===18) return pramPayload(...fields);
+    validatePram(...fields);
+    const changed=fields.map((_,i)=>i).filter(i=>Math.fround(fields[i])!==paramValues()[i]);
+    if(!changed.length && device.pramSource===0) changed.push(0,1,2);
+    if(!changed.length) throw Error("参数无变化");
+    return pramBatch(changed.map(i=>pramIds[i]),changed.map(i=>fields[i]));
+  }
   if(isPoint(id)) return pointPayload(id,coords(),device);
   return descriptor(id).kind==="query" ? new Uint8Array() : parseHex($("hex").value);
 }
@@ -271,10 +366,11 @@ function refreshGrid() {
   const supported=synced && device.ids.includes(16);
   $("gridLink").textContent=!synced?"连接串口后自动检查固件支持。":
     supported?"已支持 0x10 · 每帧最多 13 个节点":"当前固件不支持校正表更新";
-  $("gridSend").disabled=!gridFile || !supported || !port || !!pending || !!run || uploading;
+  $("gridSend").disabled=!gridFile || !supported || device.pramSource===2 || !port || !!pending || !!run || uploading;
   $("gridPause").disabled=!uploading || pauseGrid;
   $("gridFile").disabled=uploading;
   for(const btn of $("nav").children) btn.disabled=uploading;
+  if(device.pramSource===2) $("gridLink").textContent="FlashDB 不可用，禁止更新";
 }
 
 $("gridTemplate").onclick=()=>{
@@ -305,7 +401,22 @@ $("gridFile").onchange=async e=>{
     if(!/\.(bin|csv|txt)$/i.test(file.name)) throw Error("请选择 CSV、TXT 或 BIN");
     const data=await (/\.bin$/i.test(file.name)?file.arrayBuffer():file.text());
     if(file!==$("gridFile").files[0]) return;
-    gridFile=Grid.parse(data);
+    displayGrid(Grid.parse(data));
+  } catch(err) {
+    gridFile=null;
+    details.className="packet error";
+    details.textContent=err.message;
+  }
+  refreshGrid();
+};
+
+function displayGrid(table) {
+    gridFile=table;
+    const details=$("gridDetails");
+    details.className="packet";
+    gridProgress(0,0);
+    $("gridState").textContent="等待更新";
+    $("gridState").className="";
     const v=new DataView(gridFile.bytes.buffer), values=[];
     for(let i=0;i<Grid.count;i++) values.push(Math.hypot(v.getInt16(i*4,true),v.getInt16(i*4+2,true)));
     const peak=Math.max(...values), ctx=$("gridMap").getContext("2d");
@@ -316,13 +427,8 @@ $("gridFile").onchange=async e=>{
     $("gridMap").hidden=false;
     $("gridScale").textContent="颜色越深，补偿幅值越大 · 峰值 "+peak.toFixed(2)+" × 10⁻⁶";
     details.textContent="6,561 节点 · 26,244 字节 · CRC32 "+gridFile.id.toString(16).padStart(8,"0").toUpperCase();
-  } catch(err) {
-    gridFile=null;
-    details.className="packet error";
-    details.textContent=err.message;
-  }
-  refreshGrid();
-};
+    refreshGrid();
+}
 
 $("gridPause").onclick=()=>{
   pauseGrid=true;
@@ -349,6 +455,7 @@ $("gridSend").onclick=async()=>{
       if(index===Grid.count) {
         state.textContent="校正表已校验并生效";
         device.grid=true;
+        previewResult=null;
         break;
       }
       state.textContent=pauseGrid? "已暂停 · 可从节点 "+result.saved+" 续传":"传输中 · "+(index/Grid.count*100).toFixed(1)+"%";
@@ -378,8 +485,8 @@ function refresh() {
     (device.grid?"已配置校正表":"理想 TAN 映射")+"  ·  "+
     (device.workHalf?"参考面工作半幅 "+device.workHalf.toFixed(2)+" mm · ":"")+
     (device.pramSource===2?"参数存储不可用，使用默认值 · ":"")+
-    (!synced?(device.ids.includes(17) && device!==defaults?"参数未同步，请读取参数表":device===defaults?"设备状态未同步，当前显示默认参数":"旧版固件，仅支持非负坐标，场中心与输出状态未知"):device.ready?"XY2 正在输出，无到位反馈":"XY2 输出未就绪，可试算或重新同步");
-  $("source").textContent = device===defaults?"本地命令定义":synced || device.ids.includes(17)?"来自设备命令表":"旧版固件兼容列表";
+    (!synced?(hasParams()?"参数未同步，请读取参数表":device===defaults?"设备状态未同步，当前显示默认参数":"旧版固件，仅支持非负坐标，场中心与输出状态未知"):device.ready?"XY2 正在输出，无到位反馈":supports(2)?"XY2 输出未就绪，可试算或重新同步":"XY2 输出未就绪，请重新同步");
+  $("source").textContent = device===defaults?"本地命令定义":synced || hasParams()?"来自设备命令表":"旧版固件兼容列表";
   $("sync").disabled=uploading || !port || !!pending || !!run;
   $("list").replaceChildren();
   for(const key of device.ids) {
@@ -392,9 +499,24 @@ function refresh() {
   $("cmdTitle").textContent=code(id)+"　"+cmd.name;
   $("hint").textContent=cmd.hint;
   $("payload").hidden=cmd.kind!=="hex";
-  $("pramFields").hidden=id!==18;
-  $("pramSummary").hidden=id!==17 && id!==18;
-  for(const k of pramFields) $(k).disabled=!!pending;
+  $("pramFields").hidden=page!=="parameters" && id!==18 && id!==20;
+  $("pramSummary").hidden=![17,18,19,20].includes(id);
+  refreshParams();
+  $("openGrid").hidden=id!==16;
+  $("send").hidden=$("preview").hidden=id===16;
+  $("tryPoint").hidden=page!=="move" || inPath();
+  $("tryPoint").disabled=busy() || !synced || !supports(2);
+  $("tryPoint").title=synced && !supports(2)?"固件未注册 0x02":"由控制卡计算，不下发运动点";
+  try {
+    const key=hex(requestBody(2));
+    $("words").hidden=previewResult?.key!==key || !(id===2 || page==="move");
+    $("words").textContent=previewResult?.text || "";
+    $("words").className=previewResult?.error?"error":"";
+  } catch(e) {
+    $("words").hidden=true;
+    $("tryPoint").disabled=true;
+    $("tryPoint").title=e.message;
+  }
   $("fields").hidden=!point;
   $("fields").classList.toggle("pathOnly",inPath());
   $("singleIntro").hidden=inPath();
@@ -410,10 +532,10 @@ function refresh() {
   if(inPath() && !run) preparePath();
   $("center").hidden=!point;
   $("mode").textContent=code(id);
-  $("send").textContent=id===18?"写入 Flash 并生效":id===2?"仅试算位置字（不移动）":point?"发送目标点":"发送命令";
+  $("send").textContent=id===18 || id===20?"写入 Flash 并生效":id===2?"仅试算位置字（不移动）":point?"发送目标点":"发送命令";
   $("send").disabled=uploading || id===16 || !port || !!pending || device===defaults || !device.ids.includes(id) ||
-    (id===18 && (!synced || device.pramSource!==0 && device.pramSource!==1)) ||
-    (!synced && device.ids.includes(17) && point) ||
+    ((id===18 || id===20) && (!hasParams() || !synced || (id===20 && !supports(19)) || device.pramSource!==0 && device.pramSource!==1)) ||
+    (!synced && hasParams() && point) ||
     (synced && !device.ready && (id===240 || id===241));
   try {
     $("preview").textContent="TX  "+hex(pack(id,requestBody(id),$("crc").checked));
@@ -431,6 +553,7 @@ const pages = document.querySelectorAll("main > section[data-title]");
 function show(id) {
   if (id!==page && run) run.stop("切换页面，已停止");
   page=id;
+  $(id==="parameters"?"paramForm":"debugForm").append($("pramFields"));
   for(const section of pages) {
     section.hidden=section.id!==id;
     $("nav-"+section.id).className=section.hidden?"":"selected";
@@ -453,6 +576,11 @@ for(const section of pages) {
 }
 
 function feedback(id,body,request) {
+  if([1,17,18,19,20].includes(id)) previewResult=null;
+  if(id===1) {
+    $("pramSummary").textContent="";
+    for(const k of pramFields) $(k).value="";
+  }
   if(id===0) {
     if(hex(body)!==hex(request)) throw Error("回显内容不一致");
     return "回显一致 · "+body.length+" 字节";
@@ -470,22 +598,32 @@ function feedback(id,body,request) {
   if(id===1) {
     device=info(body);
     synced=true;
-    if(device.ids.includes(17)) {
-      const currentDevice=device;
+    if(hasParams()) {
       synced=false;
-      setTimeout(()=>{ if(port && device===currentDevice && !pending) send(17); },0);
+      restoreParams();
+      $("pramSummary").textContent="正在读取参数表…";
     }
     if(!device.ids.includes(selected)) selected=device.ids[0];
     return "已同步 "+device.ids.length+" 条命令 · "+device.ids.map(code).join(" ");
   }
-  if(id===17 || id===18) {
-    const values=readPram(body);
+  if(id===20) {
+    const {values}=readBatch(body,request,true);
+    synced=false;
+    $("pramSummary").textContent="已写入，正在同步生效值…";
+    return "已写入 "+values.size+" 个参数，正在重新读取";
+  }
+  if(id===17 || id===18 || id===19) {
+    let values;
+    if(id===19) {
+      const result=readBatch(body,request,false);
+      values=decodeParams(pramIds.map(key=>result.values.get(key)),result.source);
+    } else values=readPram(body);
     if(id===18 && (values.pramSource!==1 || hex(request.slice(1,13))!==hex(body.slice(2,14))))
       throw Error("写入值与回读不一致，请重新读取参数表");
     Object.assign(device,values);
     synced=true;
     const {cx,cy,workHalf,zRef,angle,step,lsb,pramSource}=values;
-    [cx,cy,workHalf].forEach((n,i)=>$(pramFields[i]).value=Number(n.toPrecision(9)));
+    restoreParams();
     const summary=["默认值","Flash 已保存","存储不可用，使用默认值"][pramSource]+
       " · 场中心 ("+cx.toFixed(3)+", "+cy.toFixed(3)+") mm · 工作半幅 "+
       (workHalf?workHalf.toFixed(3)+" mm":"未设置")+" · 参考距离 "+zRef+" mm · 半角 "+angle+
@@ -496,7 +634,10 @@ function feedback(id,body,request) {
   if(id===2) {
     if(body.length!==4) throw Error("位置字应答格式错误");
     const v=new DataView(body.buffer,body.byteOffset,4);
-    return "试算 WX = "+v.getUint16(0,true)+"，WY = "+v.getUint16(2,true)+" · 未下发运动，请在「视平面点动」发送目标点";
+    const word=n=>n+" (0x"+n.toString(16).toUpperCase().padStart(4,"0")+")";
+    const text="WX "+word(v.getUint16(0,true))+" · WY "+word(v.getUint16(2,true));
+    previewResult={key:hex(request),text};
+    return "试算 "+text+" · 未下发运动";
   }
   if(isPoint(id)) {
     if(body.length) throw Error("目标点应答格式错误");
@@ -528,9 +669,14 @@ function receive({id,body,raw}) {
     }
     return;
   }
-  try { log(prefix+feedback(id,body,req.body),"rx"); }
+  try {
+    log(prefix+feedback(id,body,req.body),"rx");
+    if((id===1 || id===20) && hasParams()) send(readParamId());
+  }
   catch(e) {
-    if(id===17 || id===18) {
+    if(id===2) previewResult={key:hex(req.body),text:e.message,error:true};
+    if(id===1) {device=defaults; synced=false; selected=0; restoreParams();}
+    if([17,18,19,20].includes(id)) {
       synced=false;
       $("pramSummary").textContent=e.message+"，请重新读取参数表";
     }
@@ -545,26 +691,30 @@ async function send(id,xyz,gridBody) {
     return;
   }
   const active=port;
-  let writer;
+  let writer,request;
   try {
     const body=gridBody || (xyz?pointPayload(id,xyz,device):requestBody(id)), raw=pack(id,body,$("crc").checked);
     writer=active.writable.getWriter();
     const timer=setTimeout(()=>{
       log(code(id)+" 应答超时，已断开以避免迟到应答错配，请检查 CRC 和固件","error");
       disconnect();
-    },gridBody || id===18?15000:1500);
-    pending={id,body,timer,grid:!!gridBody};
+    },gridBody || id===18 || id===20?15000:1500);
+    request=pending={id,body,timer,grid:!!gridBody};
+    // Queue the frame before yielding. A fast reply can trigger 0x11 immediately.
+    const written=writer.write(raw);
+    writer.releaseLock();
+    writer=null;
     if(xyz || gridBody) {
       const ack=new Promise((resolve,reject)=>{pending.ack={resolve,reject};});
-      const [,response]=await Promise.all([writer.write(raw),ack]);
+      const [,response]=await Promise.all([written,ack]);
       return response;
     } else {
       log("TX  "+code(id)+"  "+hex(raw)+(isPoint(id)?"　目标 ("+coords().join(", ")+") mm":""),"tx");
       refresh();
-      await writer.write(raw);
+      await written;
     }
   } catch(e) {
-    if(port===active && pending) {
+    if(port===active && (pending===request || !request)) {
       log(e.message,"error");
       disconnect();
     }
@@ -580,7 +730,9 @@ async function disconnect() {
   pending?.ack?.reject(Error("串口已断开"));
   pending=null;
   run?.stop("串口断开，已停止",true);
-  device=defaults; synced=false; selected=0;
+  device=defaults; synced=false; selected=0; previewResult=null;
+  gridProgress(0,0);
+  $("gridState").textContent="设备已断开，重新连接后可查询续传位置";
   for(const k of pramFields) $(k).value="";
   $("pramSummary").textContent="";
   refresh();

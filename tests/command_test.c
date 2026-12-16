@@ -7,7 +7,8 @@
 #include <stdio.h>
 #include <string.h>
 
-uint8_t calibration_update(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
+#ifndef TEST_FLASHDB
+uint8_t calibration_update_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
 {
     assert(len == 1 && data[0] == 7 && capacity == 64);
     reply[0] = 9;
@@ -27,6 +28,16 @@ uint8_t pram_write_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t
     reply[0] = 18;
     return 1;
 }
+
+uint8_t pram_read_ids_cmd(uint8_t n, const uint8_t *data, uint8_t *reply, uint8_t capacity)
+{
+    return pram_read_cmd(n,data,reply,capacity);
+}
+uint8_t pram_write_ids_cmd(uint8_t n, const uint8_t *data, uint8_t *reply, uint8_t capacity)
+{
+    return pram_write_cmd(n,data,reply,capacity);
+}
+#endif
 
 static TaskHandle_t parser, command;
 static jmp_buf idle;
@@ -101,14 +112,53 @@ static void exchange(cmd_msg_t msg, cmd_msg_t expected)
     assert(output.len == reply.len && !memcmp(output.data, reply.data, reply.len));
 }
 
+#ifdef TEST_FLASHDB
+/* A single live config serves device info, preview and queued points. */
+void check_param_link(calibration_config_t *config)
+{
+    running = true;
+    assert(config->params == g_pram && !config->grid);
+    assert(parser_start() && command_start(config));
+    const float x = 12.5f, y = -6.0f;
+    cmd_msg_t write = {20,18,{2,2,2,0,0,0,0,0,1,0}};
+    memcpy(write.payload+4, &y, 4);
+    memcpy(write.payload+10, &x, 4);
+    uint32_t crc = fdb_calc_crc32(0, write.payload, 14);
+    memcpy(write.payload+14, &crc, 4);
+    cmd_msg_t ack = write;
+    ack.payload[1] = 1;
+    crc = fdb_calc_crc32(0, ack.payload, 14);
+    memcpy(ack.payload+14, &crc, 4);
+    exchange(write, ack);
+    cmd_msg_t read = {19,10,{2,2,2,0,1,0}};
+    crc = fdb_calc_crc32(0, read.payload, 6);
+    memcpy(read.payload+6, &crc, 4);
+    exchange(read, ack);
+    cmd_msg_t info = {0,20,{1,2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}};
+    memcpy(info.payload+2, &x, 4);
+    memcpy(info.payload+6, &y, 4);
+    exchange((cmd_msg_t){.cmd=1},info);
+    cmd_msg_t point = {2,6,{0x71,0x02,0xd4,0xfe,0x10,0x27}};
+    exchange(point,(cmd_msg_t){0,4,{0,128,0,128}});
+    assert(!points);
+    point.cmd=241;
+    exchange(point,(cmd_msg_t){0});
+    position_msg_t pos;
+    assert(points==1 && calibration_compute(config,&last,&pos));
+    assert(pos.wx==32768 && pos.wy==32768 && g_pram->work_half_mm==250);
+    puts("PASS live ID write/read -> device info, preview, parser, queued point and calibration");
+}
+#else
 int main(void)
 {
     static const pram_t params = PRAM_DEFAULTS;
     static const calibration_config_t config = {&params, NULL};
     assert(parser_start() && command_start(&config));
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,18,{1,0,0,0,0,0,0,0,0,0,0,1,2,16,17,18,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,0,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
     exchange((cmd_msg_t){.cmd=17}, (cmd_msg_t){0,1,{17}});
     exchange((cmd_msg_t){18,1,{7}}, (cmd_msg_t){0,1,{18}});
+    exchange((cmd_msg_t){.cmd=19}, (cmd_msg_t){0,1,{17}});
+    exchange((cmd_msg_t){20,1,{7}}, (cmd_msg_t){0,1,{18}});
     exchange((cmd_msg_t){16,1,{7}}, (cmd_msg_t){0,1,{9}});
     exchange((cmd_msg_t){0,2,{85,170}}, (cmd_msg_t){0,2,{85,170}});
     exchange((cmd_msg_t){.cmd=2}, (cmd_msg_t){0,1,{2}});
@@ -119,7 +169,7 @@ int main(void)
     exchange(p, (cmd_msg_t){0,1,{5}});
     assert(points == 0);
     running = true;
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,18,{1,2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
     exchange(p, (cmd_msg_t){0});
     assert(points == 1 && last.x == -12000 && last.y == 0 && last.h == 8000);
     p.cmd = 240;
@@ -127,3 +177,4 @@ int main(void)
     assert(points == 2 && last.x == 53536);
     puts("PASS command discovery, preview, F0/F1 and echo");
 }
+#endif

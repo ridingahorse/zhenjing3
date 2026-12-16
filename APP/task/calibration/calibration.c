@@ -44,9 +44,10 @@ bool calibration_compute(const calibration_config_t *config, const point_t *poin
 
     /* 统一换算为微米，再按靶面距离归一化。 */
     const pram_t *p = config->params;
-    float z = point->h * 100.0f;
-    float u = (point->x * 20.0f - p->center_x_mm * 1000.0f) / z;
-    float v = (point->y * 20.0f - p->center_y_mm * 1000.0f) / z;
+    const float um_per_mm = 1000.0f;
+    float z = point->h * POINT_Z_UM;
+    float u = (point->x * POINT_XY_UM - p->center_x_mm * um_per_mm) / z;
+    float v = (point->y * POINT_XY_UM - p->center_y_mm * um_per_mm) / z;
     if (p->work_half_mm > 0.0f) {
         float limit = p->work_half_mm / p->z_ref_mm;
         if (fabsf(u) > limit || fabsf(v) > limit) return false;

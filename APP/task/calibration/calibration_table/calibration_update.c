@@ -4,7 +4,7 @@
 #include "framework.h"
 #include <string.h>
 
-uint8_t calibration_update(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
+uint8_t calibration_update_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
 {
     if (!reply || capacity < 13) return 0;
     uint32_t id = 0, crc;

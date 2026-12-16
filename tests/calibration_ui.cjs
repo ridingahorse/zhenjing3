@@ -34,6 +34,7 @@ assert.throws(()=>Grid.ack(new Uint8Array(13),Grid.packet(table)),/CRC/);
     await page.goto(require("url").pathToFileURL(require("path").resolve("host/index.html")).href);
     await page.evaluate(()=>{
       window.historyGrid=[];
+      window.historyParams=[];
       let active=false;
       Object.defineProperty(navigator,"serial",{value:{requestPort:async()=>{
         let rx;
@@ -43,9 +44,10 @@ assert.throws(()=>Grid.ack(new Uint8Array(13),Grid.packet(table)),/CRC/);
           writable:new WritableStream({async write(data){
             const crc=document.getElementById("crc").checked;
             const [{id,body}]=new Decoder(crc).push(data);
-            if(id===1) return rx.enqueue(pack(1,[1,active?3:2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,240,241],crc));
-            if(id===17 || id===18) {
-              const reply=parseHex(await cardExchange((id===17?"P":"W")+hex(body).replaceAll(" ","")));
+            if(id===1) return rx.enqueue(pack(1,[1,active?3:2,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241],crc));
+            if([17,18,19,20].includes(id)) {
+              historyParams.push([id,hex(body)]);
+              const reply=parseHex(await cardExchange(({17:"P",18:"W",19:"G",20:"S"})[id]+hex(body).replaceAll(" ","")));
               return rx.enqueue(pack(id,reply,crc));
             }
             if(id!==16) throw Error("Unexpected command");
@@ -74,6 +76,17 @@ assert.throws(()=>Grid.ack(new Uint8Array(13),Grid.packet(table)),/CRC/);
     await page.fill("#pramHalf","200");
     await page.click("#send");
     await page.waitForFunction(()=>document.getElementById("pramSummary").textContent.includes("Flash 已保存"));
+    await page.click("#nav-parameters");
+    await page.fill("#pramHalf","180");
+    await page.click("#saveParams");
+    await page.waitForFunction(()=>document.getElementById("paramValues").textContent.includes("180 mm"));
+    await page.fill("#pramHalf","200");
+    await page.click("#saveParams");
+    await page.waitForFunction(()=>document.getElementById("paramValues").textContent.includes("200 mm"));
+    const history=await page.evaluate(()=>historyParams);
+    assert.deepEqual(history.map(([id])=>id),[19,18,20,19,20,19]);
+    assert.match(history[2][1],/^02 01 03 00 00 00 34 43 /);
+    assert.equal(await page.inputValue("#pramX"),"12.5");
     await page.click("#nav-grid");
     await page.click("#gridSend");
     await page.waitForFunction(()=>document.getElementById("gridState").textContent.includes("已暂停"));

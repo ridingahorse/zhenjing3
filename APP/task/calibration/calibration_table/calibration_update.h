@@ -3,5 +3,5 @@
 #include <stdint.h>
 
 /* CMD_GRID 回调。8 字节为开始/续传，数据包带节点起始下标。 */
-uint8_t calibration_update(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity);
+uint8_t calibration_update_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity);
 #endif

@@ -100,9 +100,11 @@ int main(void)
   /* Initialize all configured peripherals */
   /* USER CODE BEGIN 2 */
   __HAL_RCC_CCMDATARAMEN_CLK_ENABLE();
-  pram_init();
+  /* 存储不可用时仍允许使用默认参数、理想映射和串口诊断。 */
   calibration.params = g_pram;
-  calibration_table_init(&calibration);
+  if (pram_init()) {
+    calibration_table_init(&calibration);
+  }
   if (!message_init() ||
       uart->init(0, 115200) != UART_OK ||
       uart->open(0) != UART_OK) {

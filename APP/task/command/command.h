@@ -9,6 +9,8 @@ enum {
     CMD_GRID = 0x10,
     CMD_PRAM_READ = 0x11,
     CMD_PRAM_WRITE = 0x12,
+    CMD_PRAM_READ_IDS = 0x13,
+    CMD_PRAM_WRITE_IDS = 0x14,
     CMD_POINT = 0xF0,
     CMD_POINT_SIGNED = 0xF1
 };

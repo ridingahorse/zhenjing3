@@ -84,3 +84,27 @@ section#grid #gridSaved{accent-color:#4473b6}
 #move:has(#pathPanel:not([hidden])) canvas{height:440px;flex:1 1 440px}
 @media(max-width:930px){body{grid-template-columns:170px 1fr}section,#console{grid-template-columns:1fr}aside{padding:20px 9px}article{padding:14px}.brand{font-size:16px}}
 @media(max-width:600px){body{display:block}aside{height:auto;position:static}nav{display:flex}.brand{margin-bottom:12px}.bottom{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.bottom p,.bottom small{display:none}.bottom button{width:auto;margin-left:auto}}
+aside{overflow-y:auto}
+#tryPoint,#openGrid{width:100%;color:var(--accent);margin-bottom:10px}
+#words{display:block;margin:0 0 12px;color:var(--accent);font:600 13px/1.7 Consolas,monospace}
+#parameters,#survey{grid-template-columns:minmax(0,1.18fr) minmax(310px,1fr)}
+#parameters button:not(.primary),#survey button:not(.primary){padding:6px 11px;font-size:13px}
+.metrics{display:grid;grid-template-columns:1fr auto;margin:12px 0 22px}
+.metrics dt,.metrics dd{border-top:1px solid #edf1f3;padding:6px 0}
+.metrics dt{color:var(--muted)}
+.metrics dd{margin:0;text-align:right;font:600 14px/1.55 Consolas,"Microsoft YaHei UI",monospace}
+#spans>div{display:grid;align-items:center;grid-template-columns:auto 1fr 109px;gap:12px;text-align:right;font-size:13px;margin:8px 0}
+#spans meter{width:100%;height:15px;min-width:0}
+#spans meter::-webkit-meter-optimum-value{background:#068171}
+#spans>div:first-child meter::-webkit-meter-optimum-value{background:#859caf}
+#spans>div:nth-child(2) meter::-webkit-meter-optimum-value{background:#4473b6}
+#capabilities{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#capabilities span{border-radius:5px;padding:5px 8px;background:#edf1f3;color:#657789;font-size:12px}
+#capabilities .available{background:#e4f4f1;color:#006b60}
+#paramHint,#paramSource{color:var(--accent)}
+#survey label,#survey details{display:block;margin-top:18px}
+#survey summary{cursor:pointer;color:var(--accent);font-size:13px}
+#survey input{display:block;width:100%;margin-top:7px;background:#f7fafb}
+#useFit{margin-top:12px}
+@media(max-width:930px){#parameters,#survey{grid-template-columns:1fr}}
+@media(max-width:600px){nav{display:grid;grid-template-columns:1fr 1fr}nav button{margin:0;padding:6px 9px}.row,.foot{flex-wrap:wrap}#spans>div{gap:5px}#fields label{gap:6px}}
