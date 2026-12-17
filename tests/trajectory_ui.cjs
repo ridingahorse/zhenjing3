@@ -16,7 +16,7 @@ const assert=require("node:assert/strict");
       readable:new ReadableStream({start(c){rx=c;}}),
       writable:new WritableStream({write(data){
         if(data[1]===241) sent.push(hex(data));
-        const body=data[1]===1?[1,2,0,0,0,0,0,0,0,0,0,1,2,240,241]:window.full?[3]:[];
+        const body=data[1]===1?[1,2,0,0,0,0,0,0,0,0,0,1,2,241,242]:window.full?[3]:[];
         const reply=pack(data[1],body,false);
         setTimeout(()=>rx.enqueue(reply),window.delay||2);
       }})

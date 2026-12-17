@@ -43,25 +43,37 @@ static uint16_t read_le16(const uint8_t *p)
     return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
 }
 
-point_t parser_decode_point(const uint8_t payload[6], bool signed_xy)
+point_t parser_decode_point(const uint8_t payload[6])
 {
-    uint16_t x = read_le16(payload), y = read_le16(payload + 2);
-    return (point_t){signed_xy ? (int16_t)x : x, signed_xy ? (int16_t)y : y,
-                     read_le16(payload + 4)};
+    return (point_t){(int16_t)read_le16(payload), (int16_t)read_le16(payload + 2),
+                     read_le16(payload + 4), POINT_PLANE};
+}
+
+static uint8_t enqueue_point(const cmd_msg_t *msg, const pram_t *params)
+{
+    bool direct = msg->cmd == CMD_ANGLE;
+    if (msg->len != (direct ? 8 : 6)) return CMD_BAD_LENGTH;
+    if (!app_dma_running()) return CMD_OUTPUT_OFF;
+
+    point_t point;
+    if (direct) {
+        /* STM32 小端，逐字段复制以允许未对齐的串口载荷。 */
+        point = (point_t){.type = POINT_ANGLE};
+        memcpy(&point.x, msg->payload, 4);
+        memcpy(&point.y, msg->payload + 4, 4);
+        if (!calibration_angle_allowed(params, point.x, point.y)) return CMD_INVALID_POINT;
+        if (!message_motion_idle() || !app_dma_stable()) return CMD_MOTION_BUSY;
+    } else {
+        point = parser_decode_point(msg->payload);
+    }
+    return message_send(parser_to_calibration, &point, sizeof(point)) ? 0 : CMD_BUFFER_FULL;
 }
 
 /* 点直接入校正环。命令环只传该点的入环结果，保证应答顺序。 */
-static void forward_frame(cmd_msg_t *msg)
+static void forward_frame(cmd_msg_t *msg, const pram_t *params)
 {
-    if (msg->cmd == CMD_POINT || msg->cmd == CMD_POINT_SIGNED) {
-        uint8_t error = CMD_BAD_LENGTH;
-        if (msg->len == 6 && !app_dma_running()) {
-            error = CMD_OUTPUT_OFF;
-        } else if (msg->len == 6) {
-            point_t point = parser_decode_point(msg->payload, msg->cmd == CMD_POINT_SIGNED);
-            error = message_send(parser_to_calibration, &point, sizeof(point))
-                    ? 0 : CMD_BUFFER_FULL;
-        }
+    if (msg->cmd == CMD_POINT_SIGNED || msg->cmd == CMD_ANGLE) {
+        uint8_t error = enqueue_point(msg, params);
         msg->len = error ? 1 : 0;
         msg->payload[0] = error;
     }
@@ -72,7 +84,7 @@ static void forward_frame(cmd_msg_t *msg)
 
 static void parser_task(void *arg)
 {
-    (void)arg;
+    const pram_t *params = arg;
     parser_state_t state = WAIT_HEAD;
     cmd_msg_t msg = {0};
     uint8_t byte, used = 0;
@@ -113,15 +125,15 @@ static void parser_task(void *arg)
 #endif
             break;
         case READ_TAIL:
-            if (byte == TAIL) forward_frame(&msg);
+            if (byte == TAIL) forward_frame(&msg, params);
             state = byte == HEAD ? READ_CMD : WAIT_HEAD;
             break;
         }
     }
 }
 
-bool parser_start(void)
+bool parser_start(const pram_t *params)
 {
     static TaskHandle_t task;
-    return !task && xTaskCreate(parser_task, "parser", 320, NULL, 3, &task) == pdPASS;
+    return params && !task && xTaskCreate(parser_task, "parser", 320, (void *)params, 3, &task) == pdPASS;
 }

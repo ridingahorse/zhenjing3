@@ -112,26 +112,34 @@ static void check_interrupted_checkpoint(void)
 
 static uint8_t set_params(float x, float y, float half)
 {
-    uint8_t in[17] = {1}, reply[34];
+    uint8_t in[24] = {2,3}, reply[24];
     float values[] = {x, y, half};
-    memcpy(in + 1, values, 12);
-    uint32_t crc = fdb_calc_crc32(0, in, 13);
-    memcpy(in + 13, &crc, 4);
-    uint8_t n = pram_write_cmd(sizeof(in), in, reply, sizeof(reply));
+    for (unsigned i=0; i<3; ++i) {
+        in[2+6*i] = i+1;
+        memcpy(in+4+6*i, &values[i], 4);
+    }
+    uint32_t crc = fdb_calc_crc32(0, in, 20);
+    memcpy(in+20, &crc, 4);
+    uint8_t n = pram_write_ids_cmd(sizeof(in), in, reply, sizeof(reply));
     if (n == 1) return reply[0];
-    assert(n == 34 && reply[0] == 1 && reply[1] == 1 && !memcmp(reply+2,values,12));
-    memcpy(&crc, reply+30, 4);
-    assert(crc == fdb_calc_crc32(0,reply,30));
+    assert(n == 24 && reply[0] == 2 && reply[1] == 1 && !memcmp(reply+2,in+2,18));
+    memcpy(&crc, reply+20, 4);
+    assert(crc == fdb_calc_crc32(0,reply,20));
     return 0;
 }
 
 static void check_pram(void)
 {
-    uint8_t reply[34], bad[17] = {1};
-    assert(pram_read_cmd(0,NULL,reply,34)==34 && reply[1]==0);
+    uint8_t reply[12], read[8] = {2,1,1,0};
+    uint32_t crc = fdb_calc_crc32(0,read,4);
+    memcpy(read+4,&crc,4);
+    assert(pram_read_ids_cmd(8,read,reply,12)==12 && reply[1]==0);
     assert(g_pram->z_ref_mm==1000 && g_pram->angle_max_deg==22);
-    assert(pram_write_cmd(16,bad,reply,34)==1 && reply[0]==2);
-    assert(pram_write_cmd(17,bad,reply,34)==1 && reply[0]==6);
+    read[2]=4;
+    read[3]=3;
+    crc = fdb_calc_crc32(0,read,4);
+    memcpy(read+4,&crc,4);
+    assert(pram_read_ids_cmd(8,read,reply,12)==1 && reply[0]==10);
     assert(set_params(NAN,0,0)==7 && set_params(0,INFINITY,0)==7);
     assert(set_params(0,0,400)==7 && set_params(0,0,-1)==7);
     idle=false;
@@ -186,7 +194,7 @@ static void check_ids(void)
     assert(pram_write_ids_cmd(64,cmd,reply,64)==1 && reply[0]==2);
     memcpy(snapshot,flash,sizeof(flash));
     assert(write_pair(1,8)==12 && write_pair(0xffff,0)==10);
-    for(int id=0x301;id<=0x305;id++) assert(write_pair(id,0)==11);
+    for(int id=0x301;id<=0x305;id++) assert(write_pair(id,0)==(id==0x304 ? 10 : 11));
     assert(write_pair(3,NAN)==7 && write_pair(3,400)==7);
     stable=false;
     assert(write_pair(3,42)==8);
@@ -205,7 +213,7 @@ static void check_ids(void)
     memcpy(snapshot,flash,sizeof(flash));
     assert(!write_pair(3,42) && !memcmp(snapshot,flash,sizeof(flash)));
     assert(!set_params(4,-6,250));
-    puts("PASS batched IDs, order, atomic validation, DMA busy, power cut and V1/V2 coexistence");
+    puts("PASS batched IDs, order, atomic validation, DMA busy, power cut and batch commits");
 }
 
 static void check_upgrade(void)
@@ -245,13 +253,10 @@ int main(int argc, char **argv)
                 assert(boot());
                 puts("RESET");
             } else {
-                int read = line[0]=='P', write = line[0]=='W';
                 int get = line[0]=='G', set = line[0]=='S';
-                char *payload = line + (read || write || get || set);
+                char *payload = line + (get || set);
                 while (n < 64 && sscanf(payload + 2*n,"%2hhx",&in[n]) == 1) ++n;
-                unsigned len = read ? pram_read_cmd(n,in,out,sizeof(out)) :
-                               write ? pram_write_cmd(n,in,out,sizeof(out)) :
-                               get ? pram_read_ids_cmd(n,in,out,sizeof(out)) :
+                unsigned len = get ? pram_read_ids_cmd(n,in,out,sizeof(out)) :
                                set ? pram_write_ids_cmd(n,in,out,sizeof(out)) :
                                        calibration_update_cmd(n,in,out,sizeof(out));
                 for (unsigned i = 0; i < len; ++i) printf("%02x",out[i]);

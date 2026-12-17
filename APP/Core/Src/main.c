@@ -112,7 +112,7 @@ int main(void)
   }
 
   if (!encoder_start() || !calibration_start(&calibration) ||
-      !command_start(&calibration) || !parser_start()) {
+      !command_start(&calibration) || !parser_start(calibration.params)) {
     Error_Handler();
   }
 

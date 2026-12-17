@@ -30,8 +30,8 @@ static uint32_t generation;
 static unsigned active;
 static const char *const keys[] = {"pram2.A", "pram2.B"};
 static const char *const old_keys[] = {"pram1.A", "pram1.B"};
-/* 已发布的 V1 字段顺序永久固定。旧写命令只覆盖前三项。 */
-static const uint16_t v1_ids[] = {1, 2, 3, 0x301, 0x302, 0x303, 0x304};
+/* 仅用于启动时读取已有的 pram1 存储记录。 */
+static const uint16_t v1_ids[] = {1, 2, 3};
 
 static const pram_item_t *find(uint16_t id)
 {
@@ -71,7 +71,7 @@ static bool crc_ok(const uint8_t *data, size_t len)
     return crc == fdb_calc_crc32(0, data, len - 4);
 }
 
-/* 启动恢复、旧命令和按 ID 写入共用校验。只修改候选副本。 */
+/* 启动恢复和按 ID 写入共用校验。只修改候选副本。 */
 static uint8_t decode(pram_t *next, const uint8_t *in, unsigned count, bool legacy,
                       const pram_item_t **order)
 {
@@ -167,34 +167,6 @@ static uint8_t error(uint8_t *reply, uint8_t code)
 {
     reply[0] = code;
     return 1;
-}
-
-uint8_t pram_read_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
-{
-    (void)argv;
-    if (!reply || !capacity) return 0;
-    if (argc || capacity < 34) return error(reply, BAD_LENGTH);
-    reply[0] = 1;
-    reply[1] = source;
-    for (unsigned i = 0; i < sizeof(v1_ids)/sizeof(v1_ids[0]); ++i) {
-        const pram_item_t *item = find(v1_ids[i]);
-        if (!item) return error(reply, UNKNOWN_ID);
-        memcpy(reply + 2 + 4*i, field(&params, item), 4);
-    }
-    return append_crc(reply, 30);
-}
-
-uint8_t pram_write_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, uint8_t capacity)
-{
-    if (!reply || !capacity) return 0;
-    if (!argv || argc != 17 || capacity < 34) return error(reply, BAD_LENGTH);
-    if (!crc_ok(argv, argc)) return error(reply, BAD_CRC);
-    if (argv[0] != 1) return error(reply, BAD_VALUE);
-    pram_t next = params;
-    uint8_t status = decode(&next, argv + 1, 3, true, NULL);
-    if (!status) status = commit(&next);
-    if (status) return error(reply, status);
-    return pram_read_cmd(0, NULL, reply, capacity);
 }
 
 /* 请求 = 版本 2、数量、ID 或 (ID,值) 列表、CRC32。

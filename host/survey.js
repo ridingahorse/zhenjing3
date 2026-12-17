@@ -1,13 +1,14 @@
 "use strict";
-// V1.2 §5–7. Input and residuals are in mm on the reference plane.
-// The model takes normalized coordinates. No correction is applied to outgoing motion.
+// Firmware samples uniform slopes, but fits and corrections use angles.
 const Survey=(()=>{
-  const axis=[-400,-300,-150,0,150,300,400];
-  const header="id,cmd_x,cmd_y,measured_x,measured_y";
-  const checkHeader="id,target_x,target_y,measured_x,measured_y";
-  const zRef=1000, angleLsbRad=1e-6, limit=Math.tan(22*Math.PI/180);
-  function template() {
-    const rows=[header];
+  const angle=slope=>Math.atan(slope)*1e6;
+  const axis=[-0.4,-0.3,-0.15,0,0.15,0.3,0.4].map(v=>Number(angle(v).toFixed(6)));
+  const header="id,cmd_x_urad,cmd_y_urad,measured_x_urad,measured_y_urad";
+  const feedbackHeader="id,target_x_urad,target_y_urad,aligned_cmd_x_urad,aligned_cmd_y_urad";
+  const checkHeader="id,target_x_urad,target_y_urad,measured_x_urad,measured_y_urad";
+  const limit=22*Math.PI/180*1e6;
+  function template(feedback=false) {
+    const rows=[feedback?feedbackHeader:header];
     for(const y of axis) for(const x of axis) rows.push([rows.length,x,y,"",""].join(","));
     return rows.join("\r\n");
   }
@@ -27,7 +28,10 @@ const Survey=(()=>{
       return values;
     });
   }
-  const basis=(u,v)=>[1,u,v,u*u,v*v,u*v];
+  function basis(x,y) {
+    const u=x/1e6,v=y/1e6;
+    return [1,u,v,u*u,v*v,u*v];
+  }
   const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0);
   // The validated 7 x 7 design has six independent columns. Reuse QR for both axes.
   function leastSquares(rows,errors) {
@@ -62,49 +66,53 @@ const Survey=(()=>{
     return {max:peak,rms:Math.sqrt(sum/errors.length)};
   }
   function generate(csv) {
-    const samples=parse(csv,header);
+    const feedback=csv.trim().split(/\r?\n/,1)[0].replace(/\s/g,"").toLowerCase()===feedbackHeader;
+    const columns=feedback?feedbackHeader:header;
+    const samples=parse(csv,columns);
     if(samples.length!==49) throw Error("需要完整的 49 个采样点");
     const seen=new Set();
-    for(const [id,x,y] of samples) {
+    for(const [id,x,y,mx,my] of samples) {
       if(!axis.includes(x) || !axis.includes(y) || seen.has(x+","+y))
-        throw Error("点 "+id+" 的指令坐标重复或不在模板网格上");
+        throw Error("点 "+id+" 的角度重复或不在模板网格上，请保留模板角度列");
+      if(feedback && Math.max(Math.abs(mx),Math.abs(my))>limit)
+        throw Error("点 "+id+" 的重合指令角超过 22°");
       seen.add(x+","+y);
     }
-    const rows=samples.map(([,x,y])=>basis(x/zRef,y/zRef));
-    const errors=[1,2].map(i=>samples.map(s=>(s[i+2]-s[i])/zRef));
+    const rows=samples.map(([,x,y])=>basis(x,y));
+    const errors=[1,2].map(i=>samples.map(s=>s[i+2]-s[i]));
     const [a,b]=leastSquares(rows,errors);
-    const residual=stats(rows.map((row,i)=>zRef*Math.hypot(dot(a,row)-errors[0][i],dot(b,row)-errors[1][i])));
+    const residualUrad=stats(rows.map((row,i)=>Math.hypot(dot(a,row)-errors[0][i],dot(b,row)-errors[1][i])));
     const bytes=new Uint8Array(81*81*4), data=new DataView(bytes.buffer);
-    let maxBack=0,peak=0;
+    let maxBackUrad=0,peakUrad=0;
     for(let i=0;i<81*81;i++) {
-      const u=(i%81-40)/100,v=(Math.floor(i/81)-40)/100;
-      let x=u,y=v,converged=false;
-      for(let n=0;n<40;n++) {
-        const row=basis(x,y);
-        const nx=u-dot(a,row),ny=v-dot(b,row);
-        const step=Math.max(Math.abs(nx-x),Math.abs(ny-y));
-        x=nx;y=ny;
-        if(step<1e-10) { converged=true; break; }
-      }
-      // Inverse command angle minus ideal angle, in signed microradians.
-      const dx=Math.round((Math.atan(x)-Math.atan(u))/angleLsbRad);
-      const dy=Math.round((Math.atan(y)-Math.atan(v))/angleLsbRad);
+      const tx=angle((i%81-40)/100),ty=angle((Math.floor(i/81)-40)/100);
       const label="节点 "+i+" · ";
-      if(!converged || ![dx,dy].every(Number.isFinite)) throw Error(label+"反演不收敛");
-      if([dx,dy].some(n=>n< -32768 || n>32767)) throw Error(label+"补偿超出 int16");
-      x=Math.tan(Math.atan(u)+dx*angleLsbRad);
-      y=Math.tan(Math.atan(v)+dy*angleLsbRad);
-      if(Math.max(Math.abs(x),Math.abs(y))>limit) throw Error(label+"补偿后超过 22° 驱动范围");
-      const row=basis(x,y);
-      const back=zRef*Math.hypot(x+dot(a,row)-u,y+dot(b,row)-v);
-      if(!(back<=0.001)) throw Error(label+"量化后回代偏差超过 0.001 mm");
-      maxBack=Math.max(maxBack,back);
-      peak=Math.max(peak,Math.hypot(dx,dy));
-      data.setInt16(i*4,dx,true);
-      data.setInt16(i*4+2,dy,true);
+      // Feedback already supplies the inverse. Only raw observations need inversion.
+      let row=basis(tx,ty),dx=dot(a,row),dy=dot(b,row);
+      if(!feedback) {
+        let converged=false;
+        for(let n=0;n<40;n++) {
+          row=basis(tx+dx,ty+dy);
+          const nx=-dot(a,row),ny=-dot(b,row);
+          const step=Math.max(Math.abs(nx-dx),Math.abs(ny-dy));
+          dx=nx;dy=ny;
+          if(step<1e-6) { converged=true; break; }
+        }
+        if(!converged) throw Error(label+"角度反演不收敛");
+      }
+      const ix=Math.round(dx),iy=Math.round(dy);
+      if([ix,iy].some(n=>!Number.isFinite(n)||n< -32768||n>32767)) throw Error(label+"补偿超出 int16");
+      if(Math.max(Math.abs(tx+ix),Math.abs(ty+iy))>limit) throw Error(label+"补偿后超过 22° 驱动范围");
+      row=basis(tx+ix,ty+iy);
+      const back=feedback?Math.hypot(ix-dx,iy-dy):Math.hypot(ix+dot(a,row),iy+dot(b,row));
+      if(!(back<=1)) throw Error(label+"量化后角度偏差超过 1 µrad");
+      maxBackUrad=Math.max(maxBackUrad,back);
+      peakUrad=Math.max(peakUrad,Math.hypot(ix,iy));
+      data.setInt16(i*4,ix,true);
+      data.setInt16(i*4+2,iy,true);
     }
-    return {bytes,report:{zRef,angleLsbRad,samples,columns:header,basis:["1","u","v","u²","v²","uv"],
-      a,b,residualMm:residual,maxBackMm:maxBack,peakUrad:peak}};
+    return {bytes,report:{feedback,columns,samples,basis:["1","tx_rad","ty_rad","tx_rad²","ty_rad²","tx_rad*ty_rad"],
+      outputUnit:"µrad",a,b,residualUrad,maxBackUrad,peakUrad}};
   }
   function inspect(csv) {
     const rows=parse(csv,checkHeader);
@@ -116,7 +124,7 @@ const Survey=(()=>{
     });
     const {max,rms}=stats(errors);
     return {count:rows.length,max,rms,worst:rows[errors.indexOf(max)][0],
-      csv:[checkHeader+",dx,dy,error_mm",...rows.map(row=>row.join(","))].join("\r\n")};
+      csv:[checkHeader+",dx_urad,dy_urad,error_urad",...rows.map(row=>row.join(","))].join("\r\n")};
   }
   return {template,checkHeader,generate,inspect};
 })();

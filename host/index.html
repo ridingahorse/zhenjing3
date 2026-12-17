@@ -98,6 +98,11 @@
     <article><div class="row"><h2>命令列表</h2><button id="sync">同步命令</button></div><p id="source"></p><div id="list"></div></article>
     <article class="panel"><h2 id="cmdTitle"></h2><p id="hint"></p>
       <div id="payload"><label>载荷 · HEX<textarea id="hex" spellcheck="false">55 AA 00 FF</textarea></label></div>
+      <div id="angleFields" hidden>
+        <label>X 绝对角 · µrad<input id="angleX" type="number" step="1" placeholder="整数"></label>
+        <label>Y 绝对角 · µrad<input id="angleY" type="number" step="1" placeholder="整数"></label>
+        <label class="row"><input type="checkbox" id="angleEnable">已禁用加工激光，确认允许本次标定移动</label>
+      </div>
       <div id="debugForm"><div id="pramFields" hidden>
         <label>场中心 X · mm<input type="number" step="any" id="pramX"></label>
         <label>场中心 Y · mm<input type="number" step="any" id="pramY"></label>
@@ -134,11 +139,14 @@
       <small>暂停或断电后，重新选择同一文件，点击「开始 / 续传」从已保存位置恢复。</small>
     </article>
   </section>
-  <section id="survey" data-title="标定与回检" data-icon="⊞" hidden>
+  <section id="survey" data-title="角度标定与回检" data-icon="⊞" hidden>
     <article>
-      <div class="row"><h2>01　采样与拟合</h2><button id="samplesCsv">下载 7 × 7 模板</button></div>
-      <p>在 Z = 1000 mm 的参考面采集 49 点。指令与实测坐标均相对场中心，单位 mm。请使用未补偿的原始采样数据，避免重复校正。</p>
-      <label>填入各点实测质心 X、Y 后导入 CSV
+      <h2>01　角度采样与制表</h2>
+      <p>任选一种模板。保留前 3 列，按 X、Y 顺序填写最后两列，全部角度用 µrad。1° ≈ 17,453.293 µrad。</p>
+      <div class="row"><button id="samplesCsv">原始测量模板</button><button id="feedbackCsv">闭环重合模板</button></div>
+      <p><b>原始测量</b>　填写未补偿指令对应的实测角。已有校正表时请使用未补偿的原始记录。</p>
+      <p><b>闭环重合</b>　填写光点与目标重合时的最终驱动指令角，包含已有补偿。请勿填增量或光点实测角。</p>
+      <label>导入 7 × 7 角度采样 CSV
         <input type="file" id="sampleFile" accept=".csv,.txt"></label>
       <p class="packet" id="fitState" role="status">等待采样数据 · 本页只在本机计算</p>
       <div id="fitResults" hidden>
@@ -147,17 +155,18 @@
         <button id="useFit" class="primary">预览生成的校正表</button>
       </div>
       <details><summary>计算方法与采样条件</summary>
-        <p>预热至少 30 分钟，固定平整靶面并校准量测系统。模板覆盖 ±400 mm。各轴用二次多项式拟合实测减指令的误差，逐节点迭代反演并回代校验，生成 81 × 81 角度表（µrad）。校正表只包含补偿量，不含中心平移。</p>
+        <p>各轴角度按 atan((坐标 − 场中心) / Z) × 10⁶ 换算。模板覆盖 ±380,506.377 µrad。固件按斜率等距查表，角度间隔随位置变化。</p>
+        <p>原始测量拟合实测角减指令角，再反演求解。闭环数据直接拟合最终指令角减目标角。两者均使用双轴二次模型，生成 81 × 81 个有符号角度补偿值。</p>
         <p>预览不会写入设备。请核对拟合残差和补偿幅值，再到校正表更新页手动传输。</p>
       </details>
     </article>
     <article>
-      <h2>02　独立回检</h2>
-      <p>用校正后的独立实测点检查工作幅面。建议覆盖边缘、四角和网格中点，各高度分别导入。</p>
+      <h2>02　角度回检</h2>
+      <p>用校正后的独立样本回检，建议覆盖边缘、四角和网格中点。逐轴计算实测角减目标角，按两轴偏差的平方和开方统计误差。</p>
       <button id="checkCsv">下载回检模板</button>
-      <label>填写目标和实测坐标，单位 mm
+      <label>填写目标角和实测角，单位 µrad
         <input type="file" id="checkFile" accept=".csv,.txt"></label>
-      <p id="checkState" class="packet" role="status">参考指标 · 最大定位误差 ≤ 0.1 mm</p>
+      <p id="checkState" class="packet" role="status">等待回检数据 · 角度误差单位 µrad</p>
       <dl id="checkMetrics" class="metrics"></dl>
       <button id="saveCheck" hidden>导出逐点误差</button>
       <p>本页只统计导入数据。完整验收还需检查各高度覆盖、直线度和重复定位。</p>

@@ -39,13 +39,41 @@ static bool compensate(const calibration_config_t *config, float u, float v,
     return true;
 }
 
+bool calibration_angle_allowed(const pram_t *p, int32_t x_urad, int32_t y_urad)
+{
+    float limit = p->angle_max_deg * DEG_TO_RAD;
+    if (p->work_half_mm > 0.0f) {
+        float work = atanf(p->work_half_mm / p->z_ref_mm);
+        if (work < limit) limit = work;
+    }
+    return fabsf((float)x_urad) * 1e-6f <= limit &&
+           fabsf((float)y_urad) * 1e-6f <= limit;
+}
+
+static bool map_angles(float angle_max, float tx, float ty, position_msg_t *position)
+{
+    if (!(fabsf(tx) <= angle_max && fabsf(ty) <= angle_max)) return false;
+
+    const float scale = 32767.0f / angle_max;
+    position->wx = 32768L + lroundf(tx * scale);
+    position->wy = 32768L + lroundf(ty * scale);
+    return true;
+}
+
 bool calibration_compute(const calibration_config_t *config, const point_t *point,
                          position_msg_t *position)
 {
-    if (!config || !config->params || !point || !position || !point->h) return false;
+    if (!config || !config->params || !point || !position) return false;
+
+    const pram_t *p = config->params;
+    const float angle_max = p->angle_max_deg * DEG_TO_RAD;
+    if (point->type == POINT_ANGLE) {
+        if (!calibration_angle_allowed(p, point->x, point->y)) return false;
+        return map_angles(angle_max, point->x * 1e-6f, point->y * 1e-6f, position);
+    }
+    if (point->type != POINT_PLANE || !point->h) return false;
 
     /* 统一换算为微米，再按靶面距离归一化。 */
-    const pram_t *p = config->params;
     const float um_per_mm = 1000.0f;
     float z = point->h * POINT_Z_UM;
     float u = (point->x * POINT_XY_UM - p->center_x_mm * um_per_mm) / z;
@@ -55,17 +83,10 @@ bool calibration_compute(const calibration_config_t *config, const point_t *poin
         if (fabsf(u) > limit || fabsf(v) > limit) return false;
     }
 
-    const float angle_max = p->angle_max_deg * DEG_TO_RAD;
-
     float tx = atanf(u);
     float ty = atanf(v);
     if (config->grid && !compensate(config, u, v, &tx, &ty)) return false;
-    if (!(fabsf(tx) <= angle_max && fabsf(ty) <= angle_max)) return false;
-
-    const float scale = 32767.0f / angle_max;
-    position->wx = 32768L + lroundf(tx * scale);
-    position->wy = 32768L + lroundf(ty * scale);
-    return true;
+    return map_angles(angle_max, tx, ty, position);
 }
 
 typedef enum {

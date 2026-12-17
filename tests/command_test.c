@@ -8,6 +8,9 @@
 #include <string.h>
 
 #ifndef TEST_FLASHDB
+static bool idle_motion=true, stable_dma=true;
+bool message_motion_idle(void) { return idle_motion; }
+bool app_dma_stable(void) { return stable_dma; }
 uint8_t calibration_update_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
 {
     assert(len == 1 && data[0] == 7 && capacity == 64);
@@ -15,31 +18,24 @@ uint8_t calibration_update_cmd(uint8_t len, const uint8_t *data, uint8_t *reply,
     return 1;
 }
 
-uint8_t pram_read_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
+uint8_t pram_read_ids_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
 {
     (void)data;
     assert(!len && capacity == 64);
-    reply[0] = 17;
+    reply[0] = 19;
     return 1;
 }
-uint8_t pram_write_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
+uint8_t pram_write_ids_cmd(uint8_t len, const uint8_t *data, uint8_t *reply, uint8_t capacity)
 {
     assert(len == 1 && data[0] == 7 && capacity == 64);
-    reply[0] = 18;
+    reply[0] = 20;
     return 1;
 }
 
-uint8_t pram_read_ids_cmd(uint8_t n, const uint8_t *data, uint8_t *reply, uint8_t capacity)
-{
-    return pram_read_cmd(n,data,reply,capacity);
-}
-uint8_t pram_write_ids_cmd(uint8_t n, const uint8_t *data, uint8_t *reply, uint8_t capacity)
-{
-    return pram_write_cmd(n,data,reply,capacity);
-}
 #endif
 
 static TaskHandle_t parser, command;
+static const pram_t *parser_params;
 static jmp_buf idle;
 static tx_msg_t input, output;
 static unsigned cursor, points;
@@ -53,7 +49,7 @@ int xTaskCreate(TaskHandle_t entry, const char *name, unsigned depth,
                 void *arg, unsigned priority, TaskHandle_t *handle)
 {
     (void)depth;
-    (void)arg;
+    if (!strcmp(name, "parser")) parser_params = arg;
     (void)priority;
     if (!strcmp(name, "parser")) parser = entry;
     else command = entry;
@@ -107,7 +103,7 @@ static void exchange(cmd_msg_t msg, cmd_msg_t expected)
     expected.cmd = msg.cmd;
     assert(parser_pack(&msg, &input) && parser_pack(&expected, &reply));
     output.len = cursor = 0;
-    if (!setjmp(idle)) parser(NULL);
+    if (!setjmp(idle)) parser((void *)parser_params);
     if (!setjmp(idle)) command(NULL);
     assert(output.len == reply.len && !memcmp(output.data, reply.data, reply.len));
 }
@@ -118,7 +114,7 @@ void check_param_link(calibration_config_t *config)
 {
     running = true;
     assert(config->params == g_pram && !config->grid);
-    assert(parser_start() && command_start(config));
+    assert(parser_start(config->params) && command_start(config));
     const float x = 12.5f, y = -6.0f;
     cmd_msg_t write = {20,18,{2,2,2,0,0,0,0,0,1,0}};
     memcpy(write.payload+4, &y, 4);
@@ -134,7 +130,7 @@ void check_param_link(calibration_config_t *config)
     crc = fdb_calc_crc32(0, read.payload, 6);
     memcpy(read.payload+6, &crc, 4);
     exchange(read, ack);
-    cmd_msg_t info = {0,20,{1,6,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}};
+    cmd_msg_t info = {0,18,{1,6,0,0,0,0,0,0,0,0,0,1,2,16,19,20,241,242}};
     memcpy(info.payload+2, &x, 4);
     memcpy(info.payload+6, &y, 4);
     exchange((cmd_msg_t){.cmd=1},info);
@@ -153,12 +149,12 @@ int main(void)
 {
     static const pram_t params = PRAM_DEFAULTS;
     static const calibration_config_t config = {&params, NULL};
-    assert(parser_start() && command_start(&config));
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,4,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
-    exchange((cmd_msg_t){.cmd=17}, (cmd_msg_t){0,1,{17}});
-    exchange((cmd_msg_t){18,1,{7}}, (cmd_msg_t){0,1,{18}});
-    exchange((cmd_msg_t){.cmd=19}, (cmd_msg_t){0,1,{17}});
-    exchange((cmd_msg_t){20,1,{7}}, (cmd_msg_t){0,1,{18}});
+    assert(parser_start(&params) && command_start(&config));
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,18,{1,4,0,0,0,0,0,0,0,0,0,1,2,16,19,20,241,242}});
+    exchange((cmd_msg_t){.cmd=17}, (cmd_msg_t){0,1,{1}});
+    exchange((cmd_msg_t){18,1,{7}}, (cmd_msg_t){0,1,{1}});
+    exchange((cmd_msg_t){.cmd=19}, (cmd_msg_t){0,1,{19}});
+    exchange((cmd_msg_t){20,1,{7}}, (cmd_msg_t){0,1,{20}});
     exchange((cmd_msg_t){16,1,{7}}, (cmd_msg_t){0,1,{9}});
     exchange((cmd_msg_t){0,2,{85,170}}, (cmd_msg_t){0,2,{85,170}});
     exchange((cmd_msg_t){.cmd=2}, (cmd_msg_t){0,1,{2}});
@@ -169,12 +165,30 @@ int main(void)
     exchange(p, (cmd_msg_t){0,1,{5}});
     assert(points == 0);
     running = true;
-    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,20,{1,6,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241}});
+    exchange((cmd_msg_t){.cmd=1}, (cmd_msg_t){0,18,{1,6,0,0,0,0,0,0,0,0,0,1,2,16,19,20,241,242}});
     exchange(p, (cmd_msg_t){0});
     assert(points == 1 && last.x == -12000 && last.y == 0 && last.h == 8000);
+    assert(last.type == POINT_PLANE);
     p.cmd = 240;
+    exchange(p, (cmd_msg_t){0,1,{1}});
+    p.cmd = 242;
+    exchange(p, (cmd_msg_t){0,1,{2}});
+    p = (cmd_msg_t){242,8,{0x18,0xfc,0xff,0xff,0xd0,0x07,0,0}};
+    running=false;
+    exchange(p, (cmd_msg_t){0,1,{5}});
+    running=true;
+    idle_motion=false;
+    exchange(p, (cmd_msg_t){0,1,{8}});
+    idle_motion=true;
+    stable_dma=false;
+    exchange(p, (cmd_msg_t){0,1,{8}});
+    stable_dma=true;
+    exchange((cmd_msg_t){242,8,{0,0,0,0x80}}, (cmd_msg_t){0,1,{4}});
+    assert(points==1);
     exchange(p, (cmd_msg_t){0});
-    assert(points == 2 && last.x == 53536);
-    puts("PASS command discovery, preview, F0/F1 and echo");
+    assert(points==2 && last.type==POINT_ANGLE && last.x==-1000 && last.y==2000 && !last.h);
+    position_msg_t out;
+    assert(calibration_compute(&config,&last,&out) && out.wx==32683 && out.wy==32939);
+    puts("PASS F0 rejected, F1 signed, F2 angles, busy, output off, bounds and preview");
 }
 #endif

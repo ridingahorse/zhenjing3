@@ -8,11 +8,12 @@
     link.click();
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
-  $("samplesCsv").onclick=()=>download("samples-1000mm.csv",Survey.template());
-  $("checkCsv").onclick=()=>download("check.csv",Survey.checkHeader+"\r\n1,,,,");
+  $("samplesCsv").onclick=()=>download("raw-urad.csv",Survey.template());
+  $("feedbackCsv").onclick=()=>download("aligned-urad.csv",Survey.template(true));
+  $("checkCsv").onclick=()=>download("check-urad.csv",Survey.checkHeader+"\r\n1,,,,");
   $("saveBin").onclick=()=>download("angle-urad-"+fitted.id.toString(16)+".bin",fitted.bytes,"application/octet-stream");
   $("saveFit").onclick=()=>download("fit.json",JSON.stringify(fitted.report,null,2),"application/json");
-  $("saveCheck").onclick=()=>download("residuals.csv",checked.csv);
+  $("saveCheck").onclick=()=>download("residuals-urad.csv",checked.csv);
   $("useFit").onclick=()=>{
     if(!fitted || uploading) return;
     $("gridFile").value="";
@@ -20,7 +21,7 @@
     $("gridDetails").textContent="本机制表 · "+$("gridDetails").textContent;
     show("grid");
   };
-  const mm=x=>Number(x.toFixed(6))+" mm";
+  const urad=x=>Number(x.toFixed(4))+" µrad";
   async function load(input,state,render) {
     const file=input.files[0];
     state.className="packet";
@@ -42,14 +43,10 @@
       const {bytes,report}=Survey.generate(csv);
       fitted={...Grid.parse(bytes),report};
       report.crc32=fitted.id.toString(16).padStart(8,"0");
-      const {residualMm,maxBackMm,peakUrad}=report;
-      state.textContent="49 点拟合 · 6,561 个节点通过回代校验";
-      if(residualMm.max>0.1) {
-        state.className="packet error";
-        state.textContent+="。拟合残差偏大，请检查靶面、点号和测量条件。";
-      }
-      metrics("fitMetrics",[["拟合残差 RMS",mm(residualMm.rms)],["最大拟合残差",mm(residualMm.max)],
-        ["最大回代偏差",mm(maxBackMm)],["峰值补偿",peakUrad.toFixed(2)+" µrad"],["CRC32",report.crc32.toUpperCase()]]);
+      const {feedback,residualUrad,maxBackUrad,peakUrad}=report;
+      state.textContent=(feedback?"闭环重合 · 直接拟合":"原始测量 · 角度反演")+" · 6,561 个节点通过校验";
+      metrics("fitMetrics",[["拟合残差 RMS",urad(residualUrad.rms)],["最大拟合残差",urad(residualUrad.max)],
+        [feedback?"最大量化偏差":"最大回代偏差",urad(maxBackUrad)],["峰值补偿",urad(peakUrad)],["CRC32",report.crc32.toUpperCase()]]);
       $("fitResults").hidden=false;
     });
   };
@@ -60,10 +57,8 @@
     load(e.target,$("checkState"),(csv,state)=>{
       checked=Survey.inspect(csv);
       const {count,max,rms,worst}=checked;
-      const ok=max<=0.1+1e-12;
-      state.textContent=count+" 个回检点 · "+(ok?"所测各点均在 0.1 mm 内":"存在超过 0.1 mm 的点");
-      if(!ok) state.className="packet error";
-      metrics("checkMetrics",[["最大误差",mm(max)],["最大误差点号",worst],["RMS",mm(rms)]]);
+      state.textContent=count+" 个角度回检点 · 请按实际角度公差评估";
+      metrics("checkMetrics",[["最大角度误差",urad(max)],["最大误差点号",worst],["RMS",urad(rms)]]);
       $("saveCheck").hidden=false;
     });
   };

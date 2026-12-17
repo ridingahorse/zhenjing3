@@ -47,10 +47,10 @@ class Decoder {
   }
 }
 
-// 0x11 / 0x12 复用网格命令的 CRC32，小端 float32。
+// 0x13 / 0x14 复用网格命令的 CRC32，小端 float32。
 const packetCrc32 = typeof module !== "undefined" ? require("./calibration.js").crc : Grid.crc;
 
-const pramIds=[0x0001,0x0002,0x0003,0x0301,0x0302,0x0303,0x0304];
+const pramIds=[0x0001,0x0002,0x0003,0x0301,0x0302,0x0303,0x0305];
 
 function pramBatch(ids,values) {
   const write=values!==undefined, stride=write?6:2;
@@ -101,29 +101,11 @@ function validatePram(cx,cy,half) {
   if (half<0 || Math.fround(half)>=400) throw Error("工作半幅应大于等于 0 且小于 400 mm");
 }
 
-function pramPayload(cx,cy,half) {
-  validatePram(cx,cy,half);
-  const bytes=new Uint8Array(17), v=new DataView(bytes.buffer);
-  bytes[0]=1;
-  [cx,cy,half].forEach((n,i)=>v.setFloat32(1+i*4,n,true));
-  v.setUint32(13,packetCrc32(bytes.subarray(0,13)),true);
-  return bytes;
-}
-
-function readPram(bytes) {
-  if (bytes.length===1) throw pramError(bytes[0]);
-  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  if (bytes.length!==34 || bytes[0]!==1 || bytes[1]>2 ||
-      packetCrc32(bytes.subarray(0,30))!==v.getUint32(30,true)) throw Error("参数应答格式或 CRC32 错误");
-  const vals=Array.from({length:7},(_,i)=>v.getFloat32(2+4*i,true));
-  return decodeParams(vals,bytes[1]);
-}
-
 function decodeParams(vals,pramSource) {
-  const [cx,cy,workHalf,zRef,angle,step,lsb]=vals;
+  const [cx,cy,workHalf,zRef,angle,step,angleLsb]=vals;
   if (vals.length!==7 || !vals.every(Number.isFinite) || zRef<=0 || angle<=0 || angle>=90 || step<=0 ||
-      lsb<=0 || workHalf<0 || workHalf>=40*step) throw Error("设备参数无效");
-  return {cx,cy,workHalf,zRef,angle,step,lsb,pramSource};
+      angleLsb<=0 || workHalf<0 || workHalf>=40*step) throw Error("设备参数无效");
+  return {cx,cy,workHalf,zRef,angle,step,angleLsb,pramSource};
 }
 
 function planeLimit(device) {
@@ -132,21 +114,27 @@ function planeLimit(device) {
   return device.grid ? 40*(device.step ?? 10)/zRef : Math.tan((device.angle ?? 22)*Math.PI/180);
 }
 
-// Point preview is always signed. Motion may also use F0 for larger positive coordinates.
-function motionId(device, [x,y]) {
-  if (!device.ids.includes(241)) return 240;
-  if (device.ids.includes(240) && x>=0 && y>=0 && Math.max(x,y)>655.34) return 240;
-  return 241;
+function anglePayload(x,y,device) {
+  let limit=(device.angle ?? 22)*Math.PI/180;
+  if(device.workHalf>0) limit=Math.min(limit,Math.atan(device.workHalf/device.zRef));
+  const max=Math.floor(limit*1e6);
+  if(!Number.isFinite(max) || ![x,y].every(n=>Number.isInteger(n) && Math.abs(n)<=max))
+    throw Error("两轴请填 ±"+max+" µrad 以内的整数");
+  const v=new DataView(new ArrayBuffer(8));
+  v.setInt32(0,x,true);
+  v.setInt32(4,y,true);
+  return new Uint8Array(v.buffer);
 }
 
 function pointPayload(id, xyz, device) {
+  if(id!==2 && id!==0xf1) throw Error("命令不支持视平面坐标");
   const [x, y, z] = xyz;
   if (!xyz.every(Number.isFinite) || z <= 0) throw Error("请填写有效坐标，Z 必须大于零");
   const units = [x * 50, y * 50, z * 10];
   if (units.some(n => Math.abs(n - Math.round(n)) > 1e-7)) throw Error("X / Y 步距 0.02 mm，Z 步距 0.1 mm");
-  const [lo, hi] = id === 0xf0 ? [0, 65535] : [-32768, 32767];
+  const [lo, hi] = [-32768, 32767];
   if (units[2] > 65535 || units.slice(0, 2).some(n => n < lo || n > hi))
-    throw Error(id === 0xf0 ? "F0 要求 XY 在 0 至 1310.70，Z ≤ 6553.5" : "XY 要求 −655.36 至 655.34，Z ≤ 6553.5");
+    throw Error("XY 要求 −655.36 至 655.34，Z ≤ 6553.5");
   const limit = planeLimit(device);
   if (Math.max(Math.abs(x - device.cx), Math.abs(y - device.cy)) > limit * z + 1e-9)
     throw Error("目标超出当前靶距允许的几何范围");
@@ -161,7 +149,7 @@ function info(body) {
   const v = new DataView(body.buffer, body.byteOffset, body.byteLength);
   const cx = v.getFloat32(2, true), cy = v.getFloat32(6, true);
   if (![cx, cy].every(Number.isFinite)) throw Error("场中心数据无效");
-  return {cx, cy, angleGrid: !!(body[1] & 4), grid: !!(body[1] & 1), ready: !!(body[1] & 2), ids: [...body.slice(10)]};
+  return {cx, cy, angleGrid: !!(body[1] & 4), grid: !!(body[1] & 1), ready: !!(body[1] & 2), ids: [...body.slice(10)].filter(id=>id!==0x11 && id!==0x12 && id!==0xf0)};
 }
 
 const commands = {
@@ -169,11 +157,9 @@ const commands = {
   1: {name: "设备信息", kind: "query", hint: "读取场中心、校正表状态、输出状态和已注册命令。"},
   2: {name: "位置字试算", kind: "point", hint: "由控制卡计算 WX、WY，不入点队列，不驱动振镜。"},
   16: {name: "网格校正表更新", kind: "grid", hint: "请使用侧栏「校正表更新」导入文件、传输和续传。"},
-  17: {name: "读取参数表", kind: "query", hint: "读取当前生效值和来源。读取后会同步视平面和写入表单。"},
-  18: {name: "写入参数表", kind: "pram", hint: "停机后写入。工作半幅按参考距离 1000 mm 填写，0 表示不限制工作幅面，仍检查表和角度边界。"},
   19: {name:"按 ID 读取参数",kind:"query",hint:"读取当前上位机使用的七个参数，按 ID 校验回包。"},
   20: {name:"按 ID 写入参数",kind:"pram",hint:"停机、禁光后操作。只提交有修改的字段，写入后自动重新同步。"},
-  240: {name: "无符号目标点", kind: "point", hint: "兼容原协议，X、Y 均不可为负。"},
-  241: {name: "有符号目标点", kind: "point", hint: "支持四象限坐标。应答仅确认点已入队。"}
+  241: {name: "有符号目标点", kind: "point", hint: "支持四象限坐标。应答仅确认点已入队。"},
+  242: {name:"角度直控",kind:"angle",hint:"仅用于标定。直接发送两轴绝对指令角，跳过场中心、几何换算和校正表。会移动振镜，断开串口仍保持输出。"}
 };
-if (typeof module !== "undefined") module.exports = {hex, parseHex, crc8, pack, Decoder, pointPayload, motionId, info, commands, pramPayload, readPram, planeLimit, pramIds, pramBatch, readBatch, decodeParams};
+if (typeof module !== "undefined") module.exports = {hex, parseHex, crc8, pack, Decoder, pointPayload, anglePayload, info, commands, planeLimit, pramIds, pramBatch, readBatch, decodeParams};

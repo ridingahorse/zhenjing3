@@ -9,11 +9,11 @@ const inPath = () => page==="move" && pathMode;
 const circleMode = () => $("shape").value==="circle";
 let pickingRadius=false;
 const coords = () => ["x","y","z"].map(k => $(k).valueAsNumber);
-const pointId = (xy=coords()) => motionId(device,xy);
+const PLANE=0xf1, ANGLE=0xf2;
 const supports = id => device!==defaults && device.ids.includes(id);
 let previewResult=null;
 const busy = () => !!(pending || run || uploading || connecting);
-const current = () => page === "move" ? pointId() : selected;
+const current = () => page === "move" ? PLANE : selected;
 const descriptor = id => commands[id] || {name:"扩展命令",kind:"hex",hint:"请根据固件定义填写十六进制载荷。"};
 const isPoint = id => descriptor(id).kind === "point";
 
@@ -142,7 +142,7 @@ $("center").onclick = () => {
 new ResizeObserver(draw).observe($("plane"));
 
 function preparePath() {
-  const z=$("z").valueAsNumber, hz=$("hz").valueAsNumber, formats=new Set();
+  const z=$("z").valueAsNumber, hz=$("hz").valueAsNumber;
   const circle=circleMode(), repeat=$("repeat").checked;
   $("lineInputs").hidden=$("lineStep").hidden=circle;
   $("circleInputs").hidden=$("circleStep").hidden=!circle;
@@ -155,9 +155,7 @@ function preparePath() {
   try {
     const check=([x,y],i)=>{
       try {
-        const id=pointId([x,y]);
-        pointPayload(id,[x,y,z],device);
-        formats.add(id);
+        pointPayload(PLANE,[x,y,z],device);
       }
       catch(e) { throw Error("第 "+(i+1)+" 点 · "+e.message); }
     };
@@ -167,7 +165,7 @@ function preparePath() {
       result=circlePath(cx,cy,r,$("samples").valueAsNumber,$("direction").value==="cw");
       // Validate extrema even if the sample count isn't a multiple of four.
       for(const [x,y] of [[cx+r,cy],[cx-r,cy],[cx,cy+r],[cx,cy-r]]) {
-        pointPayload(pointId([x,y]),[x,y,z],device);
+        pointPayload(PLANE,[x,y,z],device);
       }
     } else {
       vertices=parsePath($("vertices").value);
@@ -184,10 +182,10 @@ function preparePath() {
     if (!(hz>=.1 && hz<=500)) throw Error("下发频率范围为 0.1 至 500 Hz");
     summary.className="packet";
     const duration=((planned.length-1)/hz).toFixed(2);
-    summary.textContent=[...formats].map(code).join(" / ")+" · "+(repeat?
+    summary.textContent=code(PLANE)+" · "+(repeat?
       (planned.length-1)+" 点/周期 · 约 "+duration+" s/周期":
       planned.length+" 点 · 预计 "+duration+" s");
-    $("startPath").disabled=!port || !!pending || !synced || !device.ready || [...formats].some(id=>!supports(id));
+    $("startPath").disabled=!port || !!pending || !synced || !device.ready || !supports(PLANE);
     if($("startPath").disabled && !pending) summary.textContent+=" · 需连接并同步就绪设备";
   } catch(e) {
     summary.className="packet"+(!circle && !$("vertices").value.trim()?"":" error");
@@ -243,13 +241,13 @@ $("startPath").onclick=()=>{
   preparePath();
   if($("startPath").disabled) return;
   const hz=$("hz").valueAsNumber, z=$("z").valueAsNumber;
-  run=new PathRun(planned,hz,([x,y])=>send(pointId([x,y]),[x,y,z]),reportPath,(job,reason,failed)=>{
+  run=new PathRun(planned,hz,([x,y])=>send(PLANE,[x,y,z]),reportPath,(job,reason,failed)=>{
     run=null;
     reportPath(job,reason,failed);
     refresh();
   },$("repeat").checked);
   pickingRadius=false;
-  log((circleMode()?"圆形":"折线")+(run.repeat?"循环":"单次")+"下发 "+[...new Set(planned.map(pointId))].map(code).join("/")+" · "+run.span+" 点 · "+hz+" Hz · Z "+z+" mm","tx");
+  log((circleMode()?"圆形":"折线")+(run.repeat?"循环":"单次")+"下发 "+code(PLANE)+" · "+run.span+" 点 · "+hz+" Hz · Z "+z+" mm","tx");
   painted=0;
   reportPath(run);
   refresh();
@@ -257,16 +255,13 @@ $("startPath").onclick=()=>{
 };
 $("stopPath").onclick=()=>run?.stop("已停止");
 document.addEventListener("keydown",e=>{ if(e.key==="Escape") run?.stop("已停止"); });
-document.addEventListener("visibilitychange",()=>{ if(document.hidden) run?.stop("页面隐藏，已停止"); });
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) { $("angleEnable").checked=false; run?.stop("页面隐藏，已停止"); refresh(); } });
 window.addEventListener("pagehide",()=>run?.stop("页面关闭，已停止"));
 
 const pramFields=["pramX","pramY","pramHalf"];
-const readParamId=()=>supports(19)?19:17;
-const angleLsbId=0x0305;
-const currentParamIds=()=>device.angleGrid?[...pramIds,angleLsbId]:pramIds;
+const READ_PARAMS=0x13, WRITE_PARAMS=0x14;
 const angleUnit=()=>device.angleLsb?Number((device.angleLsb*1e6).toPrecision(6))+" µrad":"—";
-const writeParamId=()=>supports(19) && supports(20)?20:18;
-const hasParams=()=>supports(readParamId());
+const hasParams=()=>supports(READ_PARAMS);
 const paramValues=()=>[device.cx,device.cy,device.workHalf];
 function restoreParams() {
   const values=paramValues();
@@ -283,14 +278,14 @@ function metrics(id,rows) {
 }
 function refreshParams() {
   const loaded=synced && hasParams() && device.pramSource!==undefined;
-  const writable=loaded && supports(writeParamId()) && device.pramSource!==2;
+  const writable=loaded && supports(WRITE_PARAMS) && device.pramSource!==2;
   const source=["默认值","Flash 已保存","存储不可用，使用默认值"][device.pramSource];
   $("readParams").disabled=busy() || !hasParams();
   $("undoParams").disabled=busy() || !loaded;
   for(const k of pramFields) $(k).disabled=busy() || !writable;
   $("saveParams").disabled=true;
   if(page!=="parameters") return;
-  $("paramSource").textContent=loaded?"来源 · "+source+(readParamId()===19?" · ID 批量协议":" · 兼容协议 V1"):device===defaults?"连接串口后自动读取设备参数":
+  $("paramSource").textContent=loaded?"来源 · "+source+" · ID 批量协议":device===defaults?"连接串口后自动读取设备参数":
     !hasParams()?"该固件未提供参数读取":$("pramSummary").textContent || "参数尚未同步，请重新读取";
   $("capabilities").replaceChildren();
   const ids=new Set([...defaults.ids,...device.ids]);
@@ -306,12 +301,11 @@ function refreshParams() {
     ["场中心 X",loaded?mm(device.cx):"—"],["场中心 Y",loaded?mm(device.cy):"—"],
     ["工作半幅",loaded?device.workHalf?mm(device.workHalf):"未设置":"—"],
     ["参考距离",loaded?mm(device.zRef):"—"],["光学半角",loaded?device.angle+"°":"—"],
-    ["网格间距",loaded?mm(device.step):"—"],["兼容参数单位",loaded?mm(device.lsb):"—"]
+    ["网格间距",loaded?mm(device.step):"—"],
+    ["角度补偿单位",loaded?angleUnit():"—"]
   ];
-  if(device.angleGrid) entries.push(["角度补偿单位",angleUnit()]);
-  const idsInOrder=currentParamIds();
   metrics("paramValues",entries.map(([name,value],i)=>[
-    readParamId()===19?"0x"+idsInOrder[i].toString(16).padStart(4,"0")+"　"+name:name,value
+    "0x"+pramIds[i].toString(16).padStart(4,"0")+"　"+name,value
   ]));
   const z=$("z").valueAsNumber;
   $("spans").replaceChildren();
@@ -330,7 +324,7 @@ function refreshParams() {
   const hint=$("paramHint");
   hint.className="";
   hint.textContent=!loaded?"同步后可编辑":!writable?"当前只能读取":"";
-  $("writeMode").textContent=!writable?"":writeParamId()===20?"按 ID 提交改动项，整批校验通过后一起生效。":"当前固件按 V1 同时写入三个字段。";
+  $("writeMode").textContent=!writable?"":"按 ID 提交改动项，整批校验通过后一起生效。";
   if(!writable) return;
   try {
     validatePram(...pramFields.map(k=>$(k).valueAsNumber));
@@ -339,17 +333,22 @@ function refreshParams() {
     $("saveParams").disabled=busy() || (!changed && device.pramSource===1);
   } catch(e) { hint.textContent=e.message; hint.className="error"; }
 }
-$("readParams").onclick=()=>send(readParamId());
+$("readParams").onclick=()=>send(READ_PARAMS);
 $("undoParams").onclick=()=>{restoreParams();refresh();};
-$("saveParams").onclick=()=>send(writeParamId());
+$("saveParams").onclick=()=>send(WRITE_PARAMS);
 $("openGrid").onclick=()=>show("grid");
 $("tryPoint").onclick=()=>send(2);
 
+function angleReady() {
+  return page==="console" && selected===ANGLE && synced && supports(ANGLE) &&
+    device.ready && device.pramSource!==undefined && device.pramSource!==2 && !busy();
+}
+
 function requestBody(id) {
-  if(id===19) return pramBatch(currentParamIds());
-  if(id===18 || id===20) {
+  if(id===ANGLE) return anglePayload($("angleX").valueAsNumber,$("angleY").valueAsNumber,device);
+  if(id===READ_PARAMS) return pramBatch(pramIds);
+  if(id===WRITE_PARAMS) {
     const fields=pramFields.map(k=>$(k).valueAsNumber);
-    if(id===18) return pramPayload(...fields);
     validatePram(...fields);
     const changed=fields.map((_,i)=>i).filter(i=>Math.fround(fields[i])!==paramValues()[i]);
     if(!changed.length && device.pramSource===0) changed.push(0,1,2);
@@ -495,22 +494,22 @@ function refresh() {
     (device.grid?"已配置校正表":"理想 TAN 映射")+"  ·  "+
     (device.workHalf?"参考面工作半幅 "+device.workHalf.toFixed(2)+" mm · ":"")+
     (device.pramSource===2?"参数存储不可用，使用默认值 · ":"")+
-    (!synced?(hasParams()?"参数未同步，请读取参数表":device===defaults?"设备状态未同步，当前显示默认参数":"旧版固件，仅支持非负坐标，场中心与输出状态未知"):device.ready?"XY2 正在输出，无到位反馈":supports(2)?"XY2 输出未就绪，可试算或重新同步":"XY2 输出未就绪，请重新同步");
-  $("source").textContent = device===defaults?"本地命令定义":synced || hasParams()?"来自设备命令表":"旧版固件兼容列表";
+    (!synced?(hasParams()?"参数未同步，请读取参数表":device===defaults?"设备状态未同步，当前显示默认参数":"设备状态未同步"):device.ready?"XY2 正在输出，无到位反馈":supports(2)?"XY2 输出未就绪，可试算或重新同步":"XY2 输出未就绪，请重新同步");
+  $("source").textContent = device===defaults?"本地命令定义":"来自设备命令表";
   $("sync").disabled=uploading || !port || !!pending || !!run;
   $("list").replaceChildren();
   for(const key of device.ids) {
     const btn=document.createElement("button");
     btn.textContent=code(key)+"　"+descriptor(key).name;
     btn.className=key===selected?"selected":"";
-    btn.onclick=()=>{selected=key;refresh();};
+    btn.onclick=()=>{$("angleEnable").checked=false;selected=key;refresh();};
     $("list").append(btn);
   }
   $("cmdTitle").textContent=code(id)+"　"+cmd.name;
   $("hint").textContent=cmd.hint;
   $("payload").hidden=cmd.kind!=="hex";
-  $("pramFields").hidden=page!=="parameters" && id!==18 && id!==20;
-  $("pramSummary").hidden=![17,18,19,20].includes(id);
+  $("pramFields").hidden=page!=="parameters" && id!==WRITE_PARAMS;
+  $("pramSummary").hidden=![READ_PARAMS,WRITE_PARAMS].includes(id);
   refreshParams();
   $("openGrid").hidden=id!==16;
   $("send").hidden=$("preview").hidden=id===16;
@@ -527,6 +526,9 @@ function refresh() {
     $("tryPoint").disabled=true;
     $("tryPoint").title=e.message;
   }
+  $("angleFields").hidden=id!==ANGLE;
+  $("angleEnable").disabled=!angleReady();
+  if(!angleReady()) $("angleEnable").checked=false;
   $("fields").hidden=!point;
   $("fields").classList.toggle("pathOnly",inPath());
   $("singleIntro").hidden=inPath();
@@ -542,11 +544,12 @@ function refresh() {
   if(inPath() && !run) preparePath();
   $("center").hidden=!point;
   $("mode").textContent=code(id);
-  $("send").textContent=id===18 || id===20?"写入 Flash 并生效":id===2?"仅试算位置字（不移动）":point?"发送目标点":"发送命令";
+  $("send").textContent=id===ANGLE?"发送绝对角度":id===WRITE_PARAMS?"写入 Flash 并生效":id===2?"仅试算位置字（不移动）":point?"发送目标点":"发送命令";
   $("send").disabled=uploading || id===16 || !port || !!pending || device===defaults || !device.ids.includes(id) ||
-    ((id===18 || id===20) && (!hasParams() || !synced || (id===20 && !supports(19)) || device.pramSource!==0 && device.pramSource!==1)) ||
+    (id===WRITE_PARAMS && (!hasParams() || !synced || device.pramSource!==0 && device.pramSource!==1)) ||
     (!synced && hasParams() && point) ||
-    (synced && !device.ready && (id===240 || id===241));
+    (id===PLANE && (!synced || !device.ready)) ||
+    (id===ANGLE && (!angleReady() || !$("angleEnable").checked));
   try {
     $("preview").textContent="TX  "+hex(pack(id,requestBody(id),$("crc").checked));
     $("preview").className="packet";
@@ -559,8 +562,14 @@ function refresh() {
 }
 for(const k of ["x","y","z","hex","crc",...pramFields]) $(k).oninput=()=>inPath()?resetPath():refresh();
 
+$("angleEnable").onchange=refresh;
+for(const k of ["angleX","angleY"]) $(k).oninput=()=>{
+  $("angleEnable").checked=false;
+  refresh();
+};
 const pages = document.querySelectorAll("main > section[data-title]");
 function show(id) {
+  $("angleEnable").checked=false;
   if (id!==page && run) run.stop("切换页面，已停止");
   page=id;
   $(id==="parameters"?"paramForm":"debugForm").append($("pramFields"));
@@ -586,7 +595,7 @@ for(const section of pages) {
 }
 
 function feedback(id,body,request) {
-  if([1,17,18,19,20].includes(id)) previewResult=null;
+  if([1,READ_PARAMS,WRITE_PARAMS].includes(id)) previewResult=null;
   if(id===1) {
     $("pramSummary").textContent="";
     for(const k of pramFields) $(k).value="";
@@ -595,15 +604,9 @@ function feedback(id,body,request) {
     if(hex(body)!==hex(request)) throw Error("回显内容不一致");
     return "回显一致 · "+body.length+" 字节";
   }
-  if(body.length===1 && (id===1 || isPoint(id))) {
-    if(id===1 && body[0]===1) {
-      device={...defaults,ids:[0,240]};
-      synced=false;
-      selected=0;
-      return "旧版固件不支持查询，已切换为 F0 无符号模式";
-    }
+  if(body.length===1 && (id===1 || id===ANGLE || isPoint(id))) {
     if (body[0]===5) device.ready=false;
-    throw Error(({1:"未注册命令",2:"载荷长度错误",3:"缓冲区已满",4:"靶距无效、表外或角度超限",5:"XY2 输出未就绪"})[body[0]] || "设备错误 "+hex(body));
+    throw Error(({1:"未注册命令",2:"载荷长度错误",3:"缓冲区已满",4:"靶距无效、表外或角度超限",5:"XY2 输出未就绪",8:"运动通道忙，等待稳定后重试"})[body[0]] || "设备错误 "+hex(body));
   }
   if(id===1) {
     device=info(body);
@@ -616,29 +619,23 @@ function feedback(id,body,request) {
     if(!device.ids.includes(selected)) selected=device.ids[0];
     return "已同步 "+device.ids.length+" 条命令 · "+device.ids.map(code).join(" ");
   }
-  if(id===20) {
+  if(id===WRITE_PARAMS) {
     const {values}=readBatch(body,request,true);
     synced=false;
     $("pramSummary").textContent="已写入，正在同步生效值…";
     return "已写入 "+values.size+" 个参数，正在重新读取";
   }
-  if(id===17 || id===18 || id===19) {
-    let values;
-    if(id===19) {
-      const result=readBatch(body,request,false);
-      values=decodeParams(pramIds.map(key=>result.values.get(key)),result.source);
-      if(device.angleGrid) values.angleLsb=result.values.get(angleLsbId);
-    } else values=readPram(body);
-    if(id===18 && (values.pramSource!==1 || hex(request.slice(1,13))!==hex(body.slice(2,14))))
-      throw Error("写入值与回读不一致，请重新读取参数表");
+  if(id===READ_PARAMS) {
+    const result=readBatch(body,request,false);
+    const values=decodeParams(pramIds.map(key=>result.values.get(key)),result.source);
     Object.assign(device,values);
     synced=true;
-    const {cx,cy,workHalf,zRef,angle,step,lsb,pramSource}=values;
+    const {cx,cy,workHalf,zRef,angle,step,pramSource}=values;
     restoreParams();
     const summary=["默认值","Flash 已保存","存储不可用，使用默认值"][pramSource]+
       " · 场中心 ("+cx.toFixed(3)+", "+cy.toFixed(3)+") mm · 工作半幅 "+
       (workHalf?workHalf.toFixed(3)+" mm":"未设置")+" · 参考距离 "+zRef+" mm · 半角 "+angle+
-      "° · 网格 "+step+" mm"+(device.angleLsb?" · 角度单位 "+angleUnit():" · 兼容单位 "+Number(lsb.toPrecision(6))+" mm");
+      "° · 网格 "+step+" mm · 角度单位 "+angleUnit();
     $("pramSummary").textContent=summary;
     return summary;
   }
@@ -650,7 +647,7 @@ function feedback(id,body,request) {
     previewResult={key:hex(request),text};
     return "试算 "+text+" · 未下发运动";
   }
-  if(isPoint(id)) {
+  if(id===ANGLE || isPoint(id)) {
     if(body.length) throw Error("目标点应答格式错误");
     return "已入点队列 · 无到位反馈";
   }
@@ -682,12 +679,12 @@ function receive({id,body,raw}) {
   }
   try {
     log(prefix+feedback(id,body,req.body),"rx");
-    if((id===1 || id===20) && hasParams()) send(readParamId());
+    if((id===1 || id===WRITE_PARAMS) && hasParams()) send(READ_PARAMS);
   }
   catch(e) {
     if(id===2) previewResult={key:hex(req.body),text:e.message,error:true};
     if(id===1) {device=defaults; synced=false; selected=0; restoreParams();}
-    if([17,18,19,20].includes(id)) {
+    if([READ_PARAMS,WRITE_PARAMS].includes(id)) {
       synced=false;
       $("pramSummary").textContent=e.message+"，请重新读取参数表";
     }
@@ -697,6 +694,10 @@ function receive({id,body,raw}) {
 }
 
 async function send(id,xyz,gridBody) {
+  if(id===ANGLE) {
+    if(!angleReady() || !$("angleEnable").checked || document.hidden) return;
+    $("angleEnable").checked=false;
+  }
   if(!port || pending || (run && !xyz) || (uploading && !gridBody)) {
     if(xyz || gridBody) throw Error("串口未连接或正在等待应答");
     return;
@@ -709,9 +710,9 @@ async function send(id,xyz,gridBody) {
     const timer=setTimeout(()=>{
       log(code(id)+" 应答超时，已断开以避免迟到应答错配，请检查 CRC 和固件","error");
       disconnect();
-    },gridBody || id===18 || id===20?15000:1500);
+    },gridBody || id===WRITE_PARAMS?15000:1500);
     request=pending={id,body,timer,grid:!!gridBody};
-    // Queue the frame before yielding. A fast reply can trigger 0x11 immediately.
+    // Queue the frame before yielding. A fast reply can trigger 0x13 immediately.
     const written=writer.write(raw);
     writer.releaseLock();
     writer=null;
@@ -720,7 +721,7 @@ async function send(id,xyz,gridBody) {
       const [,response]=await Promise.all([written,ack]);
       return response;
     } else {
-      log("TX  "+code(id)+"  "+hex(raw)+(isPoint(id)?"　目标 ("+coords().join(", ")+") mm":""),"tx");
+      log("TX  "+code(id)+"  "+hex(raw)+(id===ANGLE?"　绝对角 ("+$("angleX").value+", "+$("angleY").value+") µrad":isPoint(id)?"　目标 ("+coords().join(", ")+") mm":""),"tx");
       refresh();
       await written;
     }

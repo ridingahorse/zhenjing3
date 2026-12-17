@@ -26,7 +26,7 @@ static uint8_t preview_cmd(uint8_t argc, const uint8_t *argv, uint8_t *reply, ui
         reply[0] = CMD_BAD_LENGTH;
         return 1;
     }
-    point_t point = parser_decode_point(argv, true);
+    point_t point = parser_decode_point(argv);
     position_msg_t position;
     if (!calibration_compute(settings, &point, &position)) {
         reply[0] = CMD_INVALID_POINT;
@@ -42,12 +42,10 @@ static const cmd_handler_t command_table[] = {
     [CMD_INFO]  = device_info_cmd,
     [CMD_PREVIEW] = preview_cmd,
     [CMD_GRID] = calibration_update_cmd,
-    [CMD_PRAM_READ] = pram_read_cmd,
-    [CMD_PRAM_WRITE] = pram_write_cmd,
     [CMD_PRAM_READ_IDS] = pram_read_ids_cmd,
     [CMD_PRAM_WRITE_IDS] = pram_write_ids_cmd,
-    [CMD_POINT] = copy_reply_cmd,
     [CMD_POINT_SIGNED] = copy_reply_cmd,
+    [CMD_ANGLE] = copy_reply_cmd,
 };
 
 /* 版本、标志、两个小端 float 场中心(mm)、已注册命令码。 */

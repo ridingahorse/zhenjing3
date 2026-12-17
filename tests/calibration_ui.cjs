@@ -45,10 +45,10 @@ assert.throws(()=>Grid.ack(new Uint8Array(13),Grid.packet(table)),/CRC/);
           writable:new WritableStream({async write(data){
             const crc=document.getElementById("crc").checked;
             const [{id,body}]=new Decoder(crc).push(data);
-            if(id===1) return rx.enqueue(pack(1,[1,active?7:6,0,0,0,0,0,0,0,0,0,1,2,16,17,18,19,20,240,241],crc));
-            if([17,18,19,20].includes(id)) {
+            if(id===1) return rx.enqueue(pack(1,[1,active?7:6,0,0,0,0,0,0,0,0,0,1,2,16,19,20,241,242],crc));
+            if([19,20].includes(id)) {
               historyParams.push([id,hex(body)]);
-              const reply=parseHex(await cardExchange(({17:"P",18:"W",19:"G",20:"S"})[id]+hex(body).replaceAll(" ","")));
+              const reply=parseHex(await cardExchange(({19:"G",20:"S"})[id]+hex(body).replaceAll(" ","")));
               return rx.enqueue(pack(id,reply,crc));
             }
             if(id!==16) throw Error("Unexpected command");
@@ -68,7 +68,7 @@ assert.throws(()=>Grid.ack(new Uint8Array(13),Grid.packet(table)),/CRC/);
     await page.setInputFiles("#gridFile",{name:"test.csv",mimeType:"text/csv",buffer:Buffer.from(csv)});
     await page.click("#connect");
     await page.click("#nav-console");
-    await page.getByRole("button",{name:/0x12/}).click();
+    await page.getByRole("button",{name:/0x14/}).click();
     await page.waitForFunction(()=>document.getElementById("pramX").value==="0");
     await page.fill("#pramX","12.5");
     await page.fill("#pramY","-6");
@@ -86,8 +86,8 @@ assert.throws(()=>Grid.ack(new Uint8Array(13),Grid.packet(table)),/CRC/);
     await page.click("#saveParams");
     await page.waitForFunction(()=>document.getElementById("paramValues").textContent.includes("200 mm"));
     const history=await page.evaluate(()=>historyParams);
-    assert.deepEqual(history.map(([id])=>id),[19,18,20,19,20,19]);
-    assert.match(history[2][1],/^02 01 03 00 00 00 34 43 /);
+    assert.deepEqual(history.map(([id])=>id),[19,20,19,20,19,20,19]);
+    assert.match(history[3][1],/^02 01 03 00 00 00 34 43 /);
     assert.equal(await page.inputValue("#pramX"),"12.5");
     await page.click("#nav-grid");
     await page.click("#gridSend");

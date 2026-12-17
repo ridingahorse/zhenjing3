@@ -22,7 +22,7 @@ def run(port, points):
     port.reset_input_buffer()
     # A different reply rules out a passive TX/RX short.
     check(port, "unregistered", frame(0xff), frame(0xff, b"\x01"))
-    check(port, "point length", frame(0xf0), frame(0xf0, b"\x02"))
+    check(port, "point length", frame(0xf1), frame(0xf1, b"\x02"))
     print("PASS command dispatch and invalid point length")
     for size in range(65):
         data = bytes((0x55, 0xaa, 0, 255)) * 16
@@ -43,7 +43,7 @@ def run(port, points):
     if points:
         # Zero height is acknowledged on enqueue, then discarded by calibration.
         for i in range(points):
-            check(port, f"point {i}", frame(0xf0, struct.pack("<HHH", 1+i, 2, 0)), frame(0xf0))
+            check(port, f"point {i}", frame(0xf1, struct.pack("<hhH", 1+i, 2, 0)), frame(0xf1))
         print(f"PASS {points} zero-height point requests")
     check(port, "last echo", packet, packet)
     port.timeout = 0.1

@@ -18,6 +18,9 @@ typedef struct {
 /* 校正任务只读。更新模块仅在流水线空闲、整表校验成功后替换 grid。 */
 bool calibration_start(const calibration_config_t *config);
 
+/* F2 不查表，按光学半角和已配置的工作半幅限制绝对指令角。 */
+bool calibration_angle_allowed(const pram_t *params, int32_t x_urad, int32_t y_urad);
+
 /* 单点计算，失败时不修改输出。 */
 bool calibration_compute(const calibration_config_t *config, const point_t *point,
                          position_msg_t *position);

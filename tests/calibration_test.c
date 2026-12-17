@@ -25,8 +25,9 @@ int xTaskCreate(TaskHandle_t entry, const char *name, unsigned depth,
 bool message_receive(message_handle_t channel, void *item, uint32_t size)
 {
     assert(channel == parser_to_calibration && size == sizeof(point_t));
-    if (received == 2) return false;
-    *(point_t *)item = (point_t){12000, 0, received ? 8000 : 0};
+    if (received == 3) return false;
+    *(point_t *)item = received==2 ? (point_t){0,0,0,POINT_ANGLE} :
+                      (point_t){12000, 0, received ? 8000 : 0, POINT_PLANE};
     ++received;
     return true;
 }
@@ -35,7 +36,7 @@ bool message_send(message_handle_t channel, const void *item, uint32_t size)
 {
     const position_msg_t *p = item;
     assert(channel == calibration_to_encoder && size == sizeof(*p));
-    assert(p->wx == 57742 && p->wy == 32768);
+    assert(p->wx == (received==3 ? 32768 : 57742) && p->wy == 32768);
     return ++attempts > 1;
 }
 
@@ -115,8 +116,24 @@ int main(void)
     grid[0][0] = (calibration_angle_t){1000, 2000};
     assert(calibration_compute(&cfg, &p, &out));
     assert(out.wx == corrected(-.4, 1000) && out.wy == corrected(-.4, 2000));
+    /* 直控跳过非零场中心及非零补偿，仍受工作半幅和光学半角限制。 */
+    params.center_x_mm=12;
+    p=(point_t){0,0,0,POINT_ANGLE};
+    assert(calibration_compute(&cfg,&p,&out) && out.wx==32768 && out.wy==32768);
+    p.x=383972; p.y=-383972;
+    assert(calibration_compute(&cfg,&p,&out) && out.wx==65535 && out.wy==1);
+    --p.y;
+    assert(!calibration_compute(&cfg,&p,&out) && out.wx==65535 && out.wy==1);
+    params.work_half_mm=200;
+    p.x=197395; p.y=-197395;
+    assert(calibration_compute(&cfg,&p,&out));
+    ++p.x;
+    assert(!calibration_compute(&cfg,&p,&out));
+    params.work_half_mm=params.center_x_mm=0;
+    p.type=99;
+    assert(!calibration_compute(&cfg,&p,&out));
     assert(calibration_start(&cfg) && !calibration_start(&cfg));
     if (!setjmp(done)) run(context);
-    assert(received == 2 && attempts == 2 && waits == 1);
+    assert(received == 3 && attempts == 3 && waits == 1);
     puts("PASS calibration mapping, interpolation, limits, discard and retry");
 }
