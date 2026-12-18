@@ -139,6 +139,34 @@
       <small>暂停或断电后，重新选择同一文件，点击「开始 / 续传」从已保存位置恢复。</small>
     </article>
   </section>
+  <section id="vision" data-title="菲林网格识别" data-icon="⊹" hidden>
+    <article>
+      <div class="row"><h2>菲林原图</h2><small id="filmSize">等待图像</small></div>
+      <div id="filmView">
+        <p id="filmEmpty">导入菲林原图或从本机 MVS 抓拍一帧</p>
+        <canvas id="filmCanvas" hidden></canvas>
+      </div>
+      <div class="row">
+        <button id="filmZoom" disabled>原始大小</button>
+        <label><input id="filmOverlay" type="checkbox" checked>显示网格线</label>
+        <button id="filmReset" disabled>全图识别</button>
+      </div>
+      <p>拖框选取菲林内部，松开即识别。单击交点指定原点，向右为 +X，向上为 +Y。</p>
+      <p id="filmCursor" class="packet">移动鼠标查看交点</p>
+    </article>
+    <article>
+      <h2>大网格 · 5 mm</h2>
+      <label>本地原图<input id="filmFile" type="file" accept="image/png,image/jpeg,image/bmp,image/webp"></label>
+      <button id="filmCapture">MVS 单帧抓拍</button>
+      <p id="filmCamera"></p>
+      <label>大格像素间距 · 留空自动估计<input id="filmPitch" type="number" min="6" max="128" step="any" placeholder="自动"></label>
+      <button class="primary" id="filmRun" disabled>识别网格线</button>
+      <p id="filmStatus" class="packet" role="status">建议使用未缩放的相机原图</p>
+      <dl id="filmMetrics" class="metrics"></dl>
+      <button id="filmExport" disabled>导出交点 CSV</button>
+      <p>请放大核对 5 mm 间距及边缘线。导出的是拟合交点和相对坐标，不能直接写入校正表。本页不发送运动指令。</p>
+    </article>
+  </section>
   <section id="survey" data-title="角度标定与回检" data-icon="⊞" hidden>
     <article>
       <h2>01　角度采样与制表</h2>
@@ -183,4 +211,6 @@
 <script src="survey.js"></script>
 <script src="app.js"></script>
 <script src="survey-ui.js"></script>
+<script src="vision.js"></script>
+<script src="vision-ui.js"></script>
 </body></html>

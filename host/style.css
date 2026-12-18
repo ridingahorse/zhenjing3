@@ -85,6 +85,14 @@ section#grid #gridSaved{accent-color:#4473b6}
 @media(max-width:930px){body{grid-template-columns:170px 1fr}section,#console{grid-template-columns:1fr}aside{padding:20px 9px}article{padding:14px}.brand{font-size:16px}}
 @media(max-width:600px){body{display:block}aside{height:auto;position:static}nav{display:flex}.brand{margin-bottom:12px}.bottom{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.bottom p,.bottom small{display:none}.bottom button{width:auto;margin-left:auto}}
 aside{overflow-y:auto}
+#vision .row{flex-wrap:wrap}
+#vision input:not([type=checkbox]){display:block;width:100%;margin:6px 0 12px}
+#vision label{display:block;margin-top:8px}
+#filmView{max-height:66vh;overflow:auto;background:#142932;border-radius:8px;margin:14px 0}
+#filmEmpty{color:#aec5ca;text-align:center;padding:110px 15px}
+#filmCanvas{margin:0;width:100%;height:auto;min-height:0;touch-action:none}
+#filmCanvas.native{width:auto}
+#filmCamera{overflow-wrap:anywhere}
 #tryPoint,#openGrid{width:100%;color:var(--accent);margin-bottom:10px}
 #words{display:block;margin:0 0 12px;color:var(--accent);font:600 13px/1.7 Consolas,monospace}
 #parameters,#survey{grid-template-columns:minmax(0,1.18fr) minmax(310px,1fr)}
